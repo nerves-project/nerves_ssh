@@ -49,7 +49,7 @@ defmodule NervesSSH.MixProject do
     [
       {:dialyxir, "~> 1.4", only: :dialyzer, runtime: false},
       {:ex_doc, "~> 0.22", only: :docs, runtime: false},
-      {:markdown_formatter, "~> 2.0", only: :dev, runtime: false},
+      {:markdown_formatter, "~> 2.0", only: [:dev, :test], runtime: false},
       {:ssh_subsystem_fwup, "~> 0.5"},
       {:nerves_runtime, "~> 0.11"},
       # lfe currently requires `compile: "make"` to build and this is
@@ -57,7 +57,8 @@ defmodule NervesSSH.MixProject do
       # listing it as dev/test only.
       {:lfe, "~> 2.0", only: [:dev, :test], compile: "make", optional: true},
       {:sshex, "~> 2.2.1", only: [:dev, :test]},
-      {:credo, "~> 1.2", only: :test, runtime: false}
+      {:credo, "~> 1.2", only: :test, runtime: false},
+      {:igniter, "~> 0.9", optional: true, runtime: false}
     ]
   end
 
@@ -67,7 +68,7 @@ defmodule NervesSSH.MixProject do
 
   defp dialyzer() do
     [
-      plt_add_apps: [:mix],
+      plt_add_apps: [:igniter, :sourceror, :rewrite, :mix],
       flags: [:missing_return, :extra_return, :unmatched_returns, :error_handling, :underspecs]
     ]
   end
