@@ -114,8 +114,19 @@ defmodule NervesSSH.OptionsTest do
     assert String.contains?(File.read!(authorized_keys), @rsa_public_key)
   end
 
-  test "username/passwords turn on the pwdfun option" do
-    opts = Options.new(user_passwords: [{"alice", "password"}, {"bob", "1234"}])
+  @tag :tmp_dir
+  test "username/passwords turn on the pwdfun option", %{tmp_dir: user_dir} do
+    opts =
+      Options.new(
+        name: {:global, {__MODULE__, make_ref()}},
+        port: 0,
+        user_dir: user_dir,
+        system_dir: Path.absname("test/fixtures/system_dir"),
+        user_passwords: [{"alice", "password"}, {"bob", "1234"}]
+      )
+
+    pid = start_supervised!({NervesSSH, opts})
+    _ = :sys.get_state(pid)
     daemon_options = Options.daemon_options(opts)
 
     fun = daemon_options[:pwdfun]
@@ -125,8 +136,8 @@ defmodule NervesSSH.OptionsTest do
     ip_port = {{1, 2, 3, 4}, 22}
 
     # Success cases
-    assert fun.(~c"alice", ~c"password", ip_port, :undefined)
-    assert fun.(~c"bob", ~c"1234", ip_port, 1)
+    assert true == fun.(~c"alice", ~c"password", ip_port, :undefined)
+    assert true == fun.(~c"bob", ~c"1234", ip_port, 1)
 
     # Retry or failure cases
     assert {false, 1} == fun.(~c"alice", ~c"nope", ip_port, :undefined)
@@ -134,22 +145,23 @@ defmodule NervesSSH.OptionsTest do
     assert :disconnect == fun.(~c"alice", ~c"nope", ip_port, 3)
   end
 
+  test "malformed user password options do not prevent startup" do
+    assert Options.new(user_passwords: "invalid").user_passwords == []
+    assert Options.new(user_passwords: [:invalid]).user_passwords == []
+  end
+
   test "adding user/password to options" do
     opts = Options.new()
 
     assert opts.user_passwords == []
 
-    updated =
-      opts
-      |> Options.add_user("jon", "wat")
-      |> Options.add_user("frank", "")
-      |> Options.add_user("connor", nil)
+    updated = Options.add_user(opts, "jon", "wat")
 
-    assert updated.user_passwords == [
-             {"connor", nil},
-             {"frank", ""},
-             {"jon", "wat"}
-           ]
+    assert [{"jon", jon}] = updated.user_passwords
+    assert NervesSSH.PBKDF2.verify?(jon, "wat")
+    refute jon == "wat"
+
+    assert_raise FunctionClauseError, fn -> Options.add_user(opts, "frank", "") end
   end
 
   test "removing user from options" do

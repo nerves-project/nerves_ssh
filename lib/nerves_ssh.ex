@@ -90,11 +90,15 @@ defmodule NervesSSH do
   @doc """
   Add a user credential to the SSH daemon
 
-  Setting password to `""` or `nil` will effectively be passwordless
-  authentication for this user
+  The password may be plaintext or a PBKDF2-SHA256 hash.
+  Plaintext is hashed on initialization. This may slow down start
+  time.
+
+  Empty and `nil` passwords are not supported.
   """
-  @spec add_user(GenServer.name(), String.t(), String.t() | nil) :: :ok
-  def add_user(name \\ @default_name, user, password) do
+  @spec add_user(GenServer.name(), String.t(), nonempty_binary()) :: :ok
+  def add_user(name \\ @default_name, user, password)
+      when is_binary(password) and byte_size(password) > 0 do
     GenServer.call(name, {:add_user, [user, password]})
   end
 
@@ -130,7 +134,7 @@ defmodule NervesSSH do
     # NervesSSH application gets shutdown
     Process.flag(:trap_exit, true)
 
-    {:ok, %__MODULE__{opts: opts}, {:continue, :start_daemon}}
+    {:ok, %__MODULE__{opts: Options.normalize_user_passwords(opts)}, {:continue, :start_daemon}}
   end
 
   @impl GenServer

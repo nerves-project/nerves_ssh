@@ -22,11 +22,12 @@ defmodule NervesSSH.Options do
   * `:shell` - the language of the shell (`:elixir`, `:erlang`, `:lfe` or `:disabled`). Defaults to `:elixir`.
   * `:exec` - the language to use for commands sent over ssh (`:elixir`, `:erlang`, or `:disabled`). Defaults to `:elixir`.
   * `:iex_opts` - additional options to use when starting up IEx
-  * `:user_passwords` - a list of username/password tuples (stored in the clear!)
+  * `:user_passwords` - a list of username/password or PBKDF2 hash tuples
   * `:daemon_option_overrides` - additional options to pass to `:ssh.daemon/2`. These take precedence and are unchecked. Be careful using this since it can break other options.
   """
 
   alias Nerves.Runtime.KV
+  alias NervesSSH.PBKDF2
 
   require Logger
 
@@ -81,6 +82,23 @@ defmodule NervesSSH.Options do
 
     struct(__MODULE__, opts)
     |> decode_authorized_keys()
+    |> normalize_user_passwords()
+  end
+
+  @doc false
+  @spec normalize_user_passwords(t()) :: t()
+  def normalize_user_passwords(%__MODULE__{user_passwords: user_passwords} = opts)
+      when is_list(user_passwords) do
+    passwords =
+      for {user, password} <- opts.user_passwords do
+        {user, PBKDF2.normalize(password)}
+      end
+
+    %{opts | user_passwords: passwords}
+  end
+
+  def normalize_user_passwords(opts) do
+    %{opts | user_passwords: []}
   end
 
   @doc """
@@ -191,10 +209,11 @@ defmodule NervesSSH.Options do
   @doc """
   Add user credential to SSH options
   """
-  @spec add_user(t(), String.t(), String.t() | nil) :: t()
+  @spec add_user(t(), String.t(), nonempty_binary()) :: t()
   def add_user(%__MODULE__{} = opts, user, password)
-      when is_binary(user) and (is_binary(password) or is_nil(password)) do
-    update_in(opts.user_passwords, &Enum.uniq_by([{user, password} | &1], fn {u, _} -> u end))
+      when is_binary(user) and is_binary(password) and byte_size(password) > 0 do
+    hash = PBKDF2.normalize(password)
+    update_in(opts.user_passwords, &Enum.uniq_by([{user, hash} | &1], fn {u, _} -> u end))
   end
 
   @doc """

@@ -87,8 +87,7 @@ The `nerves_ssh_options` should be a `NervesSSH.Options` struct. See the
 NervesSSH supports the following configuration items:
 
 * `:authorized_keys` - a list of SSH authorized key file string
-* `:user_passwords` - a list of username/password tuples (stored in the
-    clear!)
+* `:user_passwords` - a list of username/password or PBKDF2 hash tuples
 * `:port` - the TCP port to use for the SSH daemon. Defaults to `22`.
 * `:subsystems` - a list of [SSH subsystems specs](https://erlang.org/doc/man/ssh.html#type-subsystem_spec) to start.
   Defaults to SFTP and `ssh_subsystem_fwup`
@@ -177,16 +176,26 @@ for managing public keys at runtime.
 ### Username/password authentication
 
 The SSH console uses public key authentication by default, but it can be
-configured for usernames and passwords via the `:user_passwords` key. This has
-the form `[{"username", "password"}, ...]`. Keep in mind that passwords are
-stored in the clear. This is not recommended for most situations.
+configured for usernames and passwords via the `:user_passwords` key. Use
+PBKDF2-SHA256 hashes to avoid storing plaintext passwords in your configuration:
 
 ```elixir
 config :nerves_ssh,
   user_passwords: [
-    {"username", "password"}
+    {"username", "pbkdf2_sha256$600000$00112233445566778899aabbccddeeff$gcP7MT74Z6xJ77jXqUSRPmhFhtWn6po5cEnG/ri+VGU="}
   ]
 ```
+
+The example corresponds to `password`; generate a unique hash for each user.
+To generate one in Elixir, call `NervesSSH.PBKDF2.hash(password)`.
+
+For backwards compatibility, plaintext inputs are accepted and converted to
+salted hashes at runtime. This impacts startup time on slow devices, so it's
+recommended to use hashed passwords even if the password isn't a secret.
+
+Passwords are limited to 1,024 bytes, and hashes may use 1,000 to 2,000,000
+iterations (600,000 by default). Invalid or excessively costly hashes cannot
+authenticate.
 
 You can use `NervesSSH.add_user/2` and `NervesSSH.remove_user/1` for managing
 credentials at runtime, but they are not saved to disk so restarting `NervesSSH`
