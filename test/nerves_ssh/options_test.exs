@@ -103,12 +103,9 @@ defmodule NervesSSH.OptionsTest do
     assert opts.decoded_authorized_keys == [@rsa_public_key_decoded]
   end
 
-  test "can save authorized_keys to file" do
-    user_dir = ~c"/tmp/nerves_ssh/user_dir-#{:rand.uniform(1000)}"
+  @tag :tmp_dir
+  test "can save authorized_keys to file", %{tmp_dir: user_dir} do
     authorized_keys = Path.join(user_dir, "authorized_keys")
-    File.rm_rf!(user_dir)
-    File.mkdir_p!(user_dir)
-    on_exit(fn -> File.rm_rf!(user_dir) end)
 
     %Options{user_dir: user_dir, authorized_keys: [@rsa_public_key]}
     |> Options.save_authorized_keys()
@@ -234,15 +231,10 @@ defmodule NervesSSH.OptionsTest do
   def test_fun(_, _, _), do: 3
 
   describe "system host keys" do
-    setup context do
-      sys_dir = ~c"/tmp/nerves_ssh/sys_#{context.algorithm}-#{:rand.uniform(1000)}"
-      File.rm_rf!(sys_dir)
-      File.mkdir_p!(sys_dir)
-      on_exit(fn -> File.rm_rf!(sys_dir) end)
-      [sys_dir: sys_dir]
-    end
+    @describetag :tmp_dir
 
-    @tag algorithm: :ed25519
+    setup %{tmp_dir: tmp_dir}, do: [sys_dir: String.to_charlist(tmp_dir)]
+
     test "can generate an Ed25519 host key when missing", %{sys_dir: sys_dir} do
       refute File.exists?(Path.join(sys_dir, "ssh_host_ed25519_key"))
 
@@ -256,7 +248,6 @@ defmodule NervesSSH.OptionsTest do
       assert (File.stat!(key_path).mode &&& 0o777) == 0o600
     end
 
-    @tag algorithm: :ed25519
     test "can generate an Ed25519 host key when file is bad", %{sys_dir: sys_dir} do
       # assert {:ok, _key} = NervesSSH.Keys.host_key(unquote(alg), system_dir: sys_dir)
       file = Path.join(sys_dir, "ssh_host_ed25519_key")
@@ -270,7 +261,6 @@ defmodule NervesSSH.OptionsTest do
       assert File.exists?(Path.join(sys_dir, "ssh_host_ed25519_key"))
     end
 
-    @tag algorithm: :rsa
     test "Falls back to RSA when no host keys and Ed25519 is not supported", %{sys_dir: sys_dir} do
       refute File.exists?(Path.join(sys_dir, "ssh_host_rsa_key"))
 
@@ -290,7 +280,6 @@ defmodule NervesSSH.OptionsTest do
       assert File.exists?(Path.join(sys_dir, "ssh_host_rsa_key"))
     end
 
-    @tag algorithm: :rsa
     test "can generate an RSA host key when no host keys, Ed25519 is not supported, and RSA file is bad",
          %{sys_dir: sys_dir} do
       file = Path.join(sys_dir, "ssh_host_rsa_key")
