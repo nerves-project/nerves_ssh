@@ -155,17 +155,13 @@ defmodule NervesSSH.OptionsTest do
 
     assert opts.user_passwords == []
 
-    updated =
-      opts
-      |> Options.add_user("jon", "wat")
-      |> Options.add_user("frank", "")
-      |> Options.add_user("connor", nil)
+    updated = Options.add_user(opts, "jon", "wat")
 
-    assert [{"connor", connor}, {"frank", frank}, {"jon", jon}] = updated.user_passwords
-    assert NervesSSH.PBKDF2.verify?(connor, "")
-    assert NervesSSH.PBKDF2.verify?(frank, "")
+    assert [{"jon", jon}] = updated.user_passwords
     assert NervesSSH.PBKDF2.verify?(jon, "wat")
     refute jon == "wat"
+
+    assert_raise FunctionClauseError, fn -> Options.add_user(opts, "frank", "") end
   end
 
   test "removing user from options" do
