@@ -94,11 +94,11 @@ defmodule NervesSSH do
   Plaintext is hashed on initialization. This may slow down start
   time.
 
-  Setting password to `""` or `nil` will effectively be passwordless
-  authentication for this user
+  Empty and `nil` passwords are not supported.
   """
-  @spec add_user(GenServer.name(), String.t(), String.t() | nil) :: :ok
-  def add_user(name \\ @default_name, user, password) do
+  @spec add_user(GenServer.name(), String.t(), nonempty_binary()) :: :ok
+  def add_user(name \\ @default_name, user, password)
+      when is_binary(password) and byte_size(password) > 0 do
     GenServer.call(name, {:add_user, [user, password]})
   end
 

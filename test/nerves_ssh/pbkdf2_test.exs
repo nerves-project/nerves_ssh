@@ -19,15 +19,22 @@ defmodule NervesSSH.PBKDF2Test do
     assert PBKDF2.verify?(custom, "password")
   end
 
-  test "salts plaintext including empty passwords" do
+  test "salts plaintext passwords" do
     first = PBKDF2.normalize("password")
     second = PBKDF2.normalize("password")
     refute first == second
     assert PBKDF2.verify?(first, "password")
     refute PBKDF2.verify?(first, "wrong")
-    assert PBKDF2.verify?(PBKDF2.normalize(nil), "")
-    assert PBKDF2.verify?(PBKDF2.normalize(""), "")
     assert PBKDF2.verify?(PBKDF2.hash("$5$literal"), "$5$literal")
+  end
+
+  test "rejects empty and nil passwords, including hashes of empty passwords" do
+    empty_hash = "pbkdf2_sha256$1000$salt$lPtWrz6iLl0+0bBUCFsTbKMBt12LQGyALEiUefJzh8Y="
+
+    refute PBKDF2.verify?(empty_hash, "")
+    refute PBKDF2.verify?(PBKDF2.normalize(nil), "")
+    refute PBKDF2.verify?(PBKDF2.normalize(""), "")
+    assert_raise FunctionClauseError, fn -> PBKDF2.hash("") end
   end
 
   test "rejects malformed, unsupported and excessively costly hashes" do

@@ -111,6 +111,29 @@ defmodule NervesSSHTest do
     refute {:ok, "2", 0} == ssh_run("1 + 1", user: ~c"jon", password: ~c"wat")
   end
 
+  @tag :tmp_dir
+  test "empty and nil passwords cannot authenticate", %{tmp_dir: user_dir} do
+    empty_hash = "pbkdf2_sha256$1000$salt$lPtWrz6iLl0+0bBUCFsTbKMBt12LQGyALEiUefJzh8Y="
+
+    opts = %{
+      nerves_ssh_config()
+      | user_passwords: [{"empty", ""}, {"nil", nil}, {"hashed", empty_hash}],
+        user_dir: user_dir,
+        authorized_keys: [],
+        decoded_authorized_keys: []
+    }
+
+    start_nerves_ssh!({NervesSSH, opts})
+
+    for user <- [~c"empty", ~c"nil", ~c"hashed"] do
+      assert {:error, _} = ssh_connect(user: user, password: ~c"", auth_methods: ~c"password")
+    end
+
+    for password <- [nil, ""] do
+      assert_raise FunctionClauseError, fn -> NervesSSH.add_user("invalid", password) end
+    end
+  end
+
   @tag :has_good_sshd_exec
   test "plaintext in a directly constructed options struct is not retained" do
     opts = %{nerves_ssh_config() | user_passwords: [{"test_user", "password"}]}

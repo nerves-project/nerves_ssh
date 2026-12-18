@@ -16,12 +16,11 @@ defmodule NervesSSH.PBKDF2 do
 
   @doc false
   @spec normalize(String.t() | nil) :: String.t()
-  def normalize(nil), do: normalize("")
   def normalize(@prefix <> _ = hash), do: hash
   def normalize("$5$" <> _), do: @invalid
 
   def normalize(password)
-      when is_binary(password) and byte_size(password) <= @max_password_bytes do
+      when is_binary(password) and byte_size(password) in 1..@max_password_bytes do
     hash(password)
   end
 
@@ -30,10 +29,10 @@ defmodule NervesSSH.PBKDF2 do
   @doc """
   Create a salted PBKDF2-SHA256 hash from a password
 
-  Passwords can't be longer than 1024 bytes.
+  Passwords must be between 1 and 1024 bytes.
   """
   @spec hash(String.t()) :: String.t()
-  def hash(password) when is_binary(password) and byte_size(password) <= @max_password_bytes do
+  def hash(password) when is_binary(password) and byte_size(password) in 1..@max_password_bytes do
     salt = :crypto.strong_rand_bytes(16) |> Base.encode16(case: :lower)
     derived = :crypto.pbkdf2_hmac(:sha256, password, salt, @iterations, 32)
     "#{@prefix}#{@iterations}$#{salt}$#{Base.encode64(derived)}"
@@ -43,7 +42,7 @@ defmodule NervesSSH.PBKDF2 do
   @spec verify?(String.t(), String.t()) :: boolean()
   def verify?(hash, password)
       when is_binary(hash) and byte_size(hash) <= 160 and is_binary(password) and
-             byte_size(password) <= @max_password_bytes do
+             byte_size(password) in 1..@max_password_bytes do
     with [_, rounds_string, salt, encoded] <- Regex.run(@record, hash),
          {rounds, ""} when rounds in 1_000..@max_iterations <- Integer.parse(rounds_string),
          {:ok, expected} when byte_size(expected) == 32 <- Base.decode64(encoded) do

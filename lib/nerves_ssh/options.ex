@@ -209,9 +209,9 @@ defmodule NervesSSH.Options do
   @doc """
   Add user credential to SSH options
   """
-  @spec add_user(t(), String.t(), String.t() | nil) :: t()
+  @spec add_user(t(), String.t(), nonempty_binary()) :: t()
   def add_user(%__MODULE__{} = opts, user, password)
-      when is_binary(user) and (is_binary(password) or is_nil(password)) do
+      when is_binary(user) and is_binary(password) and byte_size(password) > 0 do
     hash = PBKDF2.normalize(password)
     update_in(opts.user_passwords, &Enum.uniq_by([{user, hash} | &1], fn {u, _} -> u end))
   end
