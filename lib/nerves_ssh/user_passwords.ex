@@ -12,6 +12,8 @@ defmodule NervesSSH.UserPasswords do
   and then send SSH_MSG_DISCONNECT
   """
 
+  alias NervesSSH.PBKDF2
+
   require Logger
 
   @spec check(
@@ -41,10 +43,7 @@ defmodule NervesSSH.UserPasswords do
   end
 
   defp password_matches?(expected, actual) do
-    :crypto.hash_equals(
-      :crypto.hash(:sha256, "#{expected}"),
-      :crypto.hash(:sha256, "#{actual}")
-    )
+    PBKDF2.verify?(expected, "#{actual}")
   end
 
   defp maybe_disconnect(attempt, user, {ip, port}) when attempt >= 3 do
