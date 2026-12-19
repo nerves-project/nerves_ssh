@@ -187,7 +187,8 @@ config :nerves_ssh,
 ```
 
 The example corresponds to `password`; generate a unique hash for each user.
-To generate one in Elixir, call `NervesSSH.PBKDF2.hash(password)`.
+To generate one interactively, run `mix nerves_ssh.gen_password`. You can also
+call `NervesSSH.PBKDF2.hash(password)` in Elixir.
 
 For backwards compatibility, plaintext inputs are accepted and converted to
 salted hashes at runtime. This impacts startup time on slow devices, so it's

@@ -66,6 +66,7 @@ defmodule NervesSSH.MixProject do
 
   defp dialyzer() do
     [
+      plt_add_apps: [:mix],
       flags: [:missing_return, :extra_return, :unmatched_returns, :error_handling, :underspecs]
     ]
   end
