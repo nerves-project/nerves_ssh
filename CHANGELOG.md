@@ -5,10 +5,32 @@
 
 # Changelog
 
+## v1.4.0
+
+This release removes support for empty password logins (not public key, but user
+and the hitting enter key for the password), and uses PBKDF2 password hashes in
+the configuration. If you are using username/password authentication, it is
+highly recommended that you update your configuration even if you don't care
+about password security. Passwords get hashed on init so keeping cleartext
+passwords will slow bootup.
+
+Run the following to generate the hashes that replace the cleartext ones in your
+application config:
+
+```
+mix nerves_ssh.gen_password
+```
+
+* Updates
+  * Remove support for empty password users
+  * Only use PBKDF2 hashed passwords. Clear-text passwords are converted on
+    initialization
+  * Require Elixir 1.17 and later
+
 ## v1.3.3
 
 * Fixes
-  * Word around the current OTP behavior when checking password options which
+  * Work around the current OTP behavior when checking password options which
     is to run crypto:pbkdf2_hmac/5 with 600,000 iterations of HMAC-SHA256.
     See https://github.com/erlang/otp/pull/11907 for the currently pending fix
     PR. The change here is trivial so there's no reason to wait for a new OTP
