@@ -90,7 +90,9 @@ defmodule NervesSSH.Options do
   def normalize_user_passwords(%__MODULE__{user_passwords: user_passwords} = opts)
       when is_list(user_passwords) do
     passwords =
-      for {user, password} <- opts.user_passwords do
+      for {user, password} <- opts.user_passwords,
+          is_binary(user),
+          is_binary(password) do
         {user, PBKDF2.normalize(password)}
       end
 

@@ -33,9 +33,11 @@ defmodule NervesSSH.UserPasswords do
   end
 
   defp authorized?(name, user, pwd) do
+    user = to_string(user)
+
     NervesSSH.configuration(name).user_passwords
     |> Enum.find_value(false, fn {u, p} ->
-      "#{u}" == "#{user}" and password_matches?(p, pwd)
+      u == user and password_matches?(p, pwd)
     end)
   catch
     :exit, _ ->

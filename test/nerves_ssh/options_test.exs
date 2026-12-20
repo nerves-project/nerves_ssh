@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2020 Jon Carstens
 # SPDX-FileCopyrightText: 2022 Connor Rigby
 # SPDX-FileCopyrightText: 2025 Ben Youngblood
+# SPDX-FileCopyrightText: 2026 Frank Hunleth
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -148,6 +149,18 @@ defmodule NervesSSH.OptionsTest do
   test "malformed user password options do not prevent startup" do
     assert Options.new(user_passwords: "invalid").user_passwords == []
     assert Options.new(user_passwords: [:invalid]).user_passwords == []
+
+    assert [{"alice", hash}] =
+             Options.new(
+               user_passwords: [
+                 {"alice", "password"},
+                 {:bob, "password"},
+                 {"eve", nil},
+                 {"mallory", 123}
+               ]
+             ).user_passwords
+
+    assert NervesSSH.PBKDF2.verify?(hash, "password")
   end
 
   test "adding user/password to options" do
