@@ -4,6 +4,10 @@
 #
 import Config
 
+# Specifying PBKDF2 iterations here exercises the optional GenServer startup
+# logic. 600_000 is the default.
+config :nerves_ssh, pbkdf2_iterations: 600_000
+
 config :nerves_runtime,
   target: "host"
 

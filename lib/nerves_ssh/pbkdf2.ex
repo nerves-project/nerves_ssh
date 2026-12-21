@@ -8,7 +8,7 @@ defmodule NervesSSH.PBKDF2 do
   """
 
   @iterations 600_000
-  @max_iterations 2_000_000
+  @allowed_iterations 1000..2_000_000
   @max_password_bytes 1_024
   @prefix "pbkdf2_sha256$"
   @invalid @prefix <> "invalid"
@@ -31,11 +31,25 @@ defmodule NervesSSH.PBKDF2 do
 
   Passwords must be between 1 and 1024 bytes.
   """
-  @spec hash(String.t()) :: String.t()
-  def hash(password) when is_binary(password) and byte_size(password) in 1..@max_password_bytes do
+  @spec hash(String.t(), pos_integer()) :: String.t()
+  def hash(password, iterations \\ default_iterations())
+      when is_binary(password) and byte_size(password) in 1..@max_password_bytes and
+             iterations in @allowed_iterations do
     salt = :crypto.strong_rand_bytes(16) |> Base.encode16(case: :lower)
-    derived = :crypto.pbkdf2_hmac(:sha256, password, salt, @iterations, 32)
-    "#{@prefix}#{@iterations}$#{salt}$#{Base.encode64(derived)}"
+    derived = :crypto.pbkdf2_hmac(:sha256, password, salt, iterations, 32)
+    "#{@prefix}#{iterations}$#{salt}$#{Base.encode64(derived)}"
+  end
+
+  @doc false
+  @spec default_iterations() :: pos_integer()
+  def default_iterations() do
+    case Application.get_env(:nerves_ssh, :pbkdf2_iterations) do
+      iterations when is_integer(iterations) and iterations in @allowed_iterations ->
+        iterations
+
+      _ ->
+        @iterations
+    end
   end
 
   @doc false
@@ -44,7 +58,7 @@ defmodule NervesSSH.PBKDF2 do
       when is_binary(hash) and byte_size(hash) <= 160 and is_binary(password) and
              byte_size(password) in 1..@max_password_bytes do
     with [_, rounds_string, salt, encoded] <- Regex.run(@record, hash),
-         {rounds, ""} when rounds in 1_000..@max_iterations <- Integer.parse(rounds_string),
+         {rounds, ""} when rounds in @allowed_iterations <- Integer.parse(rounds_string),
          {:ok, expected} when byte_size(expected) == 32 <- Base.decode64(encoded) do
       actual = :crypto.pbkdf2_hmac(:sha256, password, salt, rounds, 32)
       :crypto.hash_equals(expected, actual)
@@ -55,7 +69,7 @@ defmodule NervesSSH.PBKDF2 do
 
   def verify?(_hash, _password) do
     # Match the configured hash cost for failed checks.
-    actual = :crypto.pbkdf2_hmac(:sha256, "*", "nerves-ssh-dummy-salt", @iterations, 32)
+    actual = :crypto.pbkdf2_hmac(:sha256, "*", "nerves-ssh-dummy-salt", default_iterations(), 32)
     _ = :crypto.hash_equals(<<0::256>>, actual)
     false
   end

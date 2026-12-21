@@ -188,16 +188,23 @@ config :nerves_ssh,
 
 The example hash above is for the word `password`.
 
-Since Nerves devices may only have one user, it's convenient to ignore the username altogether. The `unlisted_user_password` option supports this use
-case. Normally `user_passwords` isn't used for this case, but if it is, then the passwords in it take precedence. Here's an example:
+Since Nerves devices may only have one user, it's convenient to ignore the
+username altogether. The `unlisted_user_password` option supports this use case.
+Normally `user_passwords` isn't used for this case, but if it is, then the
+passwords in it take precedence. Here's an example:
 
 ```elixir
 config :nerves_ssh,
   unlisted_user_password: "pbkdf2_sha256$600000$00112233445566778899aabbccddeeff$gcP7MT74Z6xJ77jXqUSRPmhFhtWn6po5cEnG/ri+VGU="
 ```
 
-To generate passwords interactively, run `mix nerves_ssh.gen_password`. You can
-also call `NervesSSH.PBKDF2.hash(password)` in Elixir.
+To generate passwords interactively, run `mix nerves_ssh.gen_password`. If you
+find that password checks are slow on the device, you can increase the PBKDF2
+iteration count using the `--iterations` option. The default is 600,000 and can
+be customized globally with `config :nerves_ssh, pbkdf2_iterations: 800_000`.
+
+In Elixir, you can also call `NervesSSH.PBKDF2.hash/1` and use a non-default
+number of iterations with `NervesSSH.PBKDF2.hash/2`.
 
 For backwards compatibility, plaintext inputs are accepted and converted to
 salted hashes at runtime. This impacts startup time on slow devices, so it's
