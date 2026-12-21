@@ -53,5 +53,10 @@ defmodule NervesSSH.PBKDF2 do
     end
   end
 
-  def verify?(_, _), do: false
+  def verify?(_hash, _password) do
+    # Match the configured hash cost for failed checks.
+    actual = :crypto.pbkdf2_hmac(:sha256, "*", "nerves-ssh-dummy-salt", @iterations, 32)
+    _ = :crypto.hash_equals(<<0::256>>, actual)
+    false
+  end
 end

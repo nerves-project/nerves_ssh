@@ -39,7 +39,10 @@ defmodule NervesSSH.UserPasswords do
     config = NervesSSH.configuration(name)
 
     password = get_password(config, user)
-    password != nil and password_matches?(password, pwd)
+
+    # Even if password is nil to prevent logins, the verify?/2 call will use time
+    # just like a failed password attempt on a normal login.
+    PBKDF2.verify?(password, pwd)
   catch
     :exit, _ ->
       false
@@ -50,10 +53,6 @@ defmodule NervesSSH.UserPasswords do
       {_u, password} -> password
       nil -> config.unlisted_user_password
     end
-  end
-
-  defp password_matches?(expected, actual) do
-    PBKDF2.verify?(expected, actual)
   end
 
   defp maybe_disconnect(attempt, user, {ip, port}) when attempt >= 3 do
