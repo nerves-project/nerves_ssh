@@ -34,6 +34,32 @@ defmodule NervesSSH.ApplicationTest do
     :ok
   end
 
+  test "PBKDF2 configuration alone does not start a daemon" do
+    was_running = Enum.any?(Application.started_applications(), &(elem(&1, 0) == :nerves_ssh))
+    previous_env = Application.get_all_env(:nerves_ssh)
+
+    if was_running, do: assert(:ok == Application.stop(:nerves_ssh))
+    Enum.each(previous_env, fn {key, _} -> Application.delete_env(:nerves_ssh, key) end)
+
+    on_exit(fn ->
+      if Enum.any?(Application.started_applications(), &(elem(&1, 0) == :nerves_ssh)) do
+        :ok = Application.stop(:nerves_ssh)
+      end
+
+      for {key, _} <- Application.get_all_env(:nerves_ssh),
+          do: Application.delete_env(:nerves_ssh, key)
+
+      Application.put_all_env(nerves_ssh: previous_env)
+      if was_running, do: :ok = Application.start(:nerves_ssh)
+    end)
+
+    Application.put_env(:nerves_ssh, :pbkdf2_iterations, 1_000)
+    assert :ok == Application.start(:nerves_ssh)
+    assert Process.whereis(NervesSSH) == nil
+    assert Supervisor.which_children(NervesSSH.Supervisor) == []
+    assert NervesSSH.PBKDF2.default_iterations() == 1_000
+  end
+
   @tag :has_good_sshd_exec
   test "stopping and starting the application" do
     # The application is running, but without a config. Stop

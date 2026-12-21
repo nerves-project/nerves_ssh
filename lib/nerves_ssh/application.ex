@@ -27,17 +27,25 @@ defmodule NervesSSH.Application do
 
   @impl Application
   def start(_type, _args) do
-    children =
-      case Application.get_all_env(:nerves_ssh) do
-        [] ->
-          # No app environment, so don't start
-          []
+    app_env = Application.get_all_env(:nerves_ssh)
 
-        app_env ->
-          [{NervesSSH, Options.with_defaults(app_env)}]
-      end
+    children =
+      if start_nerves_ssh?(app_env),
+        do: [{NervesSSH, Options.with_defaults(app_env)}],
+        else: []
 
     opts = [strategy: :one_for_one, name: NervesSSH.Supervisor]
     Supervisor.start_link(children, opts)
+  end
+
+  defp start_nerves_ssh?(env) do
+    # Check if the user specified any daemon-specific options. If not,
+    # don't start the daemon automatically since the user intends to start
+    # it via a supervision tree of their own.
+
+    # Notes:
+    # PBKDF2 options are ignored since they're accessed outside of the daemon too.
+
+    Keyword.drop(env, [:pbkdf2_iterations]) != []
   end
 end
