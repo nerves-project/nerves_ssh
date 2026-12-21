@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2022 Jon Carstens
 # SPDX-FileCopyrightText: 2022 Steffen Deusch
 # SPDX-FileCopyrightText: 2023 Frank Hunleth
+# SPDX-FileCopyrightText: 2026 Frank Hunleth
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -23,7 +24,7 @@ defmodule NervesSSH.UserPasswords do
           :ssh.ip_port(),
           :undefined | non_neg_integer()
         ) ::
-          boolean() | :disconnect | {boolean, non_neg_integer()}
+          boolean() | :disconnect | {false, non_neg_integer()}
   def check(name, user, password, ip, :undefined), do: check(name, user, password, ip, 0)
 
   def check(name, user, pwd, ip_port, attempt) do
@@ -34,18 +35,26 @@ defmodule NervesSSH.UserPasswords do
 
   defp authorized?(name, user, pwd) do
     user = to_string(user)
+    pwd = to_string(pwd)
 
-    NervesSSH.configuration(name).user_passwords
-    |> Enum.find_value(false, fn {u, p} ->
-      u == user and password_matches?(p, pwd)
-    end)
+    config = NervesSSH.configuration(name)
+
+    password = get_password(config, user)
+    password != nil and password_matches?(password, pwd)
   catch
     :exit, _ ->
       false
   end
 
+  defp get_password(config, user) do
+    case List.keyfind(config.user_passwords, user, 0) do
+      {_u, password} -> password
+      nil -> config.unlisted_user_password
+    end
+  end
+
   defp password_matches?(expected, actual) do
-    PBKDF2.verify?(expected, "#{actual}")
+    PBKDF2.verify?(expected, actual)
   end
 
   defp maybe_disconnect(attempt, user, {ip, port}) when attempt >= 3 do

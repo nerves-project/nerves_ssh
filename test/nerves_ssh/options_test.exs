@@ -123,7 +123,8 @@ defmodule NervesSSH.OptionsTest do
         port: 0,
         user_dir: user_dir,
         system_dir: Path.absname("test/fixtures/system_dir"),
-        user_passwords: [{"alice", "password"}, {"bob", "1234"}]
+        user_passwords: [{"alice", "password"}, {"bob", "1234"}],
+        unlisted_user_password: "secret"
       )
 
     pid = start_supervised!({NervesSSH, opts})
@@ -139,6 +140,8 @@ defmodule NervesSSH.OptionsTest do
     # Success cases
     assert true == fun.(~c"alice", ~c"password", ip_port, :undefined)
     assert true == fun.(~c"bob", ~c"1234", ip_port, 1)
+    assert true == fun.(~c"anyone", ~c"secret", ip_port, :undefined)
+    assert {false, 2} == fun.(~c"alice", ~c"secret", ip_port, 1)
 
     # Retry or failure cases
     assert {false, 1} == fun.(~c"alice", ~c"nope", ip_port, :undefined)
@@ -149,6 +152,12 @@ defmodule NervesSSH.OptionsTest do
   test "malformed user password options do not prevent startup" do
     assert Options.new(user_passwords: "invalid").user_passwords == []
     assert Options.new(user_passwords: [:invalid]).user_passwords == []
+    assert Options.new(unlisted_user_password: nil).unlisted_user_password == nil
+    assert Options.new(unlisted_user_password: :invalid).unlisted_user_password == nil
+
+    opts = Options.new(user_passwords: "invalid", unlisted_user_password: "secret")
+    assert opts.user_passwords == []
+    assert NervesSSH.PBKDF2.verify?(opts.unlisted_user_password, "secret")
 
     assert [{"alice", hash}] =
              Options.new(
