@@ -32,9 +32,6 @@ defmodule NervesSSH.Options do
 
   require Logger
 
-  @otp System.otp_release() |> Integer.parse() |> elem(0)
-  if @otp < 23, do: raise("NervesSSH requires OTP 23 or higher")
-
   if Version.match?(System.version(), ">= 1.18.0") do
     @dot_iex_option :dot_iex
   else
@@ -211,7 +208,10 @@ defmodule NervesSSH.Options do
   """
   @spec decode_authorized_keys(t()) :: t()
   def decode_authorized_keys(%__MODULE__{} = opts) do
-    keys = for {key, _} <- Enum.flat_map(opts.authorized_keys, &decode_key/1), do: key
+    keys =
+      for {key, _} <- Enum.flat_map(opts.authorized_keys, &:ssh_file.decode(&1, :auth_keys)),
+          do: key
+
     update_in(opts.decoded_authorized_keys, &Enum.uniq(&1 ++ keys))
   end
 
@@ -311,6 +311,7 @@ defmodule NervesSSH.Options do
   defp exec_opts(%{exec: :lfe}), do: [exec: {:direct, &NervesSSH.Exec.run_lfe/1}]
   defp exec_opts(%{exec: :disabled}), do: [exec: :disabled]
 
+  @otp System.otp_release() |> Integer.parse() |> elem(0)
   if @otp >= 29 do
     # See https://github.com/erlang/otp/commit/edbbaf82f47f63dbe9558a7683b6083f080b3b78
     # for the update that made this explicit.
@@ -413,14 +414,6 @@ defmodule NervesSSH.Options do
       new_subsystems = [SSHSubsystemFwup.subsystem_spec(devpath: devpath) | opts.subsystems]
       %{opts | subsystems: new_subsystems}
     end
-  end
-
-  # :public_key.ssh_decode/2 was deprecated in OTP 24 and will be removed in OTP 26.
-  # :ssh_file.decode/2 was introduced in OTP 24
-  if @otp >= 24 do
-    defp decode_key(key), do: :ssh_file.decode(key, :auth_keys)
-  else
-    defp decode_key(key), do: :public_key.ssh_decode(key, :auth_keys)
   end
 
   defp load_or_create_host_keys(daemon_opts) do
