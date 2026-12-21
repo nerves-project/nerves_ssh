@@ -22,8 +22,8 @@ defmodule NervesSSH.Options do
   * `:shell` - the language of the shell (`:elixir`, `:erlang`, `:lfe` or `:disabled`). Defaults to `:elixir`.
   * `:exec` - the language to use for commands sent over ssh (`:elixir`, `:erlang`, or `:disabled`). Defaults to `:elixir`.
   * `:iex_opts` - additional options to use when starting up IEx
-  * `:user_passwords` - a list of username/password or PBKDF2 hash tuples
-  * `:unlisted_user_password` - a password or PBKDF2 hash for usernames not in `:user_passwords`
+  * `:user_passwords` - a list of `{username, PBKDF2-SHA256 hash}` tuples
+  * `:unlisted_user_password` - a PBKDF2-SHA256 hash for usernames not in `:user_passwords`
   * `:daemon_option_overrides` - additional options to pass to `:ssh.daemon/2`. These take precedence and are unchecked. Be careful using this since it can break other options.
   """
 
@@ -101,7 +101,8 @@ defmodule NervesSSH.Options do
       for {user, password} <- opts.user_passwords,
           is_binary(user),
           is_binary(password) do
-        {user, PBKDF2.normalize(password)}
+        # Keep the username listed so an invalid password cannot enable fallback.
+        {user, PBKDF2.normalize_hash(password)}
       end
 
     %{opts | user_passwords: passwords}
@@ -113,7 +114,7 @@ defmodule NervesSSH.Options do
 
   defp normalize_unlisted_password(%{unlisted_user_password: password} = opts)
        when is_binary(password) do
-    %{opts | unlisted_user_password: PBKDF2.normalize(password)}
+    %{opts | unlisted_user_password: PBKDF2.normalize_hash(password)}
   end
 
   defp normalize_unlisted_password(opts) do

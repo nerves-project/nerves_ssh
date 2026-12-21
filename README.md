@@ -87,7 +87,8 @@ The `nerves_ssh_options` should be a `NervesSSH.Options` struct. See the
 NervesSSH supports the following configuration items:
 
 * `:authorized_keys` - a list of SSH authorized key file string
-* `:user_passwords` - a list of username/password or PBKDF2 hash tuples
+* `:user_passwords` - a list of `{username, PBKDF2-SHA256 hash}` tuples
+* `:unlisted_user_password` - a PBKDF2-SHA256 hash for usernames not in `:user_passwords`
 * `:port` - the TCP port to use for the SSH daemon. Defaults to `22`.
 * `:subsystems` - a list of [SSH subsystems specs](https://erlang.org/doc/man/ssh.html#type-subsystem_spec) to start.
   Defaults to SFTP and `ssh_subsystem_fwup`
@@ -176,8 +177,9 @@ for managing public keys at runtime.
 ### Username/password authentication
 
 The SSH console uses public key authentication by default, but it can be
-configured for usernames and passwords via the `:user_passwords` key. Use
-PBKDF2-SHA256 hashes to avoid storing plaintext passwords in your configuration:
+configured for usernames and passwords via the `:user_passwords` key. Both
+`user_passwords` and `unlisted_user_password` require PBKDF2-SHA256 hashes.
+Plaintext credentials in these options cannot authenticate:
 
 ```elixir
 config :nerves_ssh,
@@ -199,17 +201,14 @@ config :nerves_ssh,
 To generate passwords interactively, run `mix nerves_ssh.gen_password`. You can
 also call `NervesSSH.PBKDF2.hash(password)` in Elixir.
 
-For backwards compatibility, plaintext inputs are accepted and converted to
-salted hashes at runtime. This impacts startup time on slow devices, so it's
-recommended to use hashed passwords even if the password isn't a secret.
-
 Passwords are limited to 1,024 bytes, and hashes may use 1,000 to 2,000,000
 iterations (600,000 by default). Invalid or excessively costly hashes cannot
 authenticate.
 
-You can use `NervesSSH.add_user/2` and `NervesSSH.remove_user/1` for managing
-credentials at runtime, but they are not saved to disk so restarting `NervesSSH`
-will cause them to be lost (such as a reboot or daemon crash)
+Use `NervesSSH.add_user/3` and `NervesSSH.remove_user/2` to manage credentials
+at runtime. Unlike configuration options, `add_user/3` accepts both plaintext
+passwords and PBKDF2-SHA256 hashes. Runtime credentials are not saved to disk
+and are lost when `NervesSSH` restarts.
 
 ## Troubleshooting
 

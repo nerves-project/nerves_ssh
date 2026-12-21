@@ -9,6 +9,7 @@
 defmodule NervesSSHTest do
   use ExUnit.Case, async: true
 
+  @password_hash "pbkdf2_sha256$600000$00112233445566778899aabbccddeeff$gcP7MT74Z6xJ77jXqUSRPmhFhtWn6po5cEnG/ri+VGU="
   @username_login [
     user: ~c"test_user",
     password: ~c"password",
@@ -24,7 +25,7 @@ defmodule NervesSSHTest do
     NervesSSH.Options.with_defaults(
       authorized_keys: [@rsa_public_key],
       user_passwords: [
-        {"test_user", "password"}
+        {"test_user", @password_hash}
       ],
       system_dir: Path.absname("test/fixtures/system_dir"),
       user_dir: Path.absname("test/fixtures/system_dir"),
@@ -84,7 +85,7 @@ defmodule NervesSSHTest do
 
   @tag :has_good_sshd_exec
   test "password for unlisted usernames" do
-    opts = %{nerves_ssh_config() | unlisted_user_password: "password"}
+    opts = %{nerves_ssh_config() | unlisted_user_password: @password_hash}
     start_nerves_ssh!({NervesSSH, opts})
 
     assert {:ok, "2", 0} ==
@@ -101,22 +102,18 @@ defmodule NervesSSHTest do
 
   @tag :has_good_sshd_exec
   test "PBKDF2 login and runtime user updates" do
-    hash =
-      "pbkdf2_sha256$600000$00112233445566778899aabbccddeeff$gcP7MT74Z6xJ77jXqUSRPmhFhtWn6po5cEnG/ri+VGU="
-
-    opts = %{nerves_ssh_config() | user_passwords: [{"test_user", hash}]}
-    start_nerves_ssh!({NervesSSH, opts})
+    start_nerves_ssh!({NervesSSH, nerves_ssh_config()})
 
     assert {:ok, "2", 0} == ssh_run("1 + 1", @username_login)
     refute {:ok, "2", 0} == ssh_run("1 + 1", user: ~c"test_user", password: ~c"wrong")
-    assert [{"test_user", ^hash}] = NervesSSH.configuration().user_passwords
+    assert NervesSSH.configuration().user_passwords == [{"test_user", @password_hash}]
 
-    :ok = NervesSSH.add_user("jon", "wat")
+    :ok = NervesSSH.add_user(NervesSSH, "jon", "wat")
     assert {"jon", stored} = List.keyfind(NervesSSH.configuration().user_passwords, "jon", 0)
     assert String.starts_with?(stored, "pbkdf2_sha256$")
     assert {:ok, "2", 0} == ssh_run("1 + 1", user: ~c"jon", password: ~c"wat")
 
-    :ok = NervesSSH.add_user("jon", hash)
+    :ok = NervesSSH.add_user(NervesSSH, "jon", @password_hash)
     assert {:ok, "2", 0} == ssh_run("1 + 1", user: ~c"jon", password: ~c"password")
     refute {:ok, "2", 0} == ssh_run("1 + 1", user: ~c"jon", password: ~c"wat")
   end
@@ -144,14 +141,24 @@ defmodule NervesSSHTest do
     end
   end
 
-  @tag :has_good_sshd_exec
-  test "plaintext in a directly constructed options struct is not retained" do
-    opts = %{nerves_ssh_config() | user_passwords: [{"test_user", "password"}]}
+  test "plaintext in a directly constructed options struct cannot authenticate" do
+    opts = %{
+      nerves_ssh_config()
+      | user_passwords: [{"test_user", "password"}],
+        unlisted_user_password: "fallback"
+    }
+
     start_nerves_ssh!({NervesSSH, opts})
 
-    assert [{"test_user", hash}] = NervesSSH.configuration().user_passwords
-    assert String.starts_with?(hash, "pbkdf2_sha256$")
-    assert {:ok, "2", 0} == ssh_run("1 + 1", @username_login)
+    assert {:error, _} =
+             ssh_connect(user: ~c"test_user", password: ~c"password", auth_methods: ~c"password")
+
+    assert {:error, _} =
+             ssh_connect(user: ~c"unlisted", password: ~c"fallback", auth_methods: ~c"password")
+
+    config = NervesSSH.configuration()
+    refute {"test_user", "password"} in config.user_passwords
+    refute config.unlisted_user_password == "fallback"
   end
 
   @tag :has_good_sshd_exec
@@ -181,7 +188,7 @@ defmodule NervesSSHTest do
       GenServer.start(
         NervesSSH,
         NervesSSH.Options.new(
-          user_passwords: [{"test_user", "not_the_right_password"}],
+          user_passwords: [{"test_user", NervesSSH.PBKDF2.hash("not_the_right_password")}],
           port: ssh_port(),
           system_dir: Path.absname("test/fixtures/system_dir"),
           user_dir: Path.absname("test/fixtures/system_dir")
