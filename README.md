@@ -2,7 +2,6 @@
   SPDX-FileCopyrightText: 2020 Frank Hunleth
   SPDX-FileCopyrightText: 2020 Jon Carstens
   SPDX-FileCopyrightText: 2021 Jason Axelson
-  SPDX-FileCopyrightText: 2026 Frank Hunleth
   SPDX-License-Identifier: CC-BY-4.0
 -->
 

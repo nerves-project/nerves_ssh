@@ -2,7 +2,6 @@
 # SPDX-FileCopyrightText: 2020 Jon Carstens
 # SPDX-FileCopyrightText: 2022 Connor Rigby
 # SPDX-FileCopyrightText: 2025 Ben Youngblood
-# SPDX-FileCopyrightText: 2026 Frank Hunleth
 #
 # SPDX-License-Identifier: Apache-2.0
 #
