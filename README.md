@@ -2,6 +2,7 @@
   SPDX-FileCopyrightText: 2020 Frank Hunleth
   SPDX-FileCopyrightText: 2020 Jon Carstens
   SPDX-FileCopyrightText: 2021 Jason Axelson
+  SPDX-FileCopyrightText: 2026 Frank Hunleth
   SPDX-License-Identifier: CC-BY-4.0
 -->
 
@@ -186,9 +187,18 @@ config :nerves_ssh,
   ]
 ```
 
-The example corresponds to `password`; generate a unique hash for each user.
-To generate one interactively, run `mix nerves_ssh.gen_password`. You can also
-call `NervesSSH.PBKDF2.hash(password)` in Elixir.
+The example hash above is for the word `password`.
+
+Since Nerves devices may only have one user, it's convenient to ignore the username altogether. The `unlisted_user_password` option supports this use
+case. Normally `user_passwords` isn't used for this case, but if it is, then the passwords in it take precedence. Here's an example:
+
+```elixir
+config :nerves_ssh,
+  unlisted_user_password: "pbkdf2_sha256$600000$00112233445566778899aabbccddeeff$gcP7MT74Z6xJ77jXqUSRPmhFhtWn6po5cEnG/ri+VGU="
+```
+
+To generate passwords interactively, run `mix nerves_ssh.gen_password`. You can
+also call `NervesSSH.PBKDF2.hash(password)` in Elixir.
 
 For backwards compatibility, plaintext inputs are accepted and converted to
 salted hashes at runtime. This impacts startup time on slow devices, so it's

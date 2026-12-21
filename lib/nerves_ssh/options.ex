@@ -23,6 +23,7 @@ defmodule NervesSSH.Options do
   * `:exec` - the language to use for commands sent over ssh (`:elixir`, `:erlang`, or `:disabled`). Defaults to `:elixir`.
   * `:iex_opts` - additional options to use when starting up IEx
   * `:user_passwords` - a list of username/password or PBKDF2 hash tuples
+  * `:unlisted_user_password` - a password or PBKDF2 hash for usernames not in `:user_passwords`
   * `:daemon_option_overrides` - additional options to pass to `:ssh.daemon/2`. These take precedence and are unchecked. Be careful using this since it can break other options.
   """
 
@@ -47,6 +48,7 @@ defmodule NervesSSH.Options do
           authorized_keys: [String.t()],
           decoded_authorized_keys: [:public_key.public_key()],
           user_passwords: [{String.t(), String.t()}],
+          unlisted_user_password: String.t() | nil,
           port: non_neg_integer(),
           subsystems: [:ssh.subsystem_spec()],
           system_dir: Path.t(),
@@ -61,6 +63,7 @@ defmodule NervesSSH.Options do
             authorized_keys: [],
             decoded_authorized_keys: [],
             user_passwords: [],
+            unlisted_user_password: nil,
             port: 22,
             subsystems: [:ssh_sftpd.subsystem_spec(cwd: ~c"/")],
             system_dir: "/data/nerves_ssh",
@@ -82,13 +85,21 @@ defmodule NervesSSH.Options do
 
     struct(__MODULE__, opts)
     |> decode_authorized_keys()
-    |> normalize_user_passwords()
+    |> normalize()
   end
 
-  @doc false
-  @spec normalize_user_passwords(t()) :: t()
-  def normalize_user_passwords(%__MODULE__{user_passwords: user_passwords} = opts)
-      when is_list(user_passwords) do
+  @doc """
+  Normalize options
+  """
+  @spec normalize(t()) :: t()
+  def normalize(%__MODULE__{} = opts) do
+    opts
+    |> normalize_user_passwords()
+    |> normalize_unlisted_password()
+  end
+
+  defp normalize_user_passwords(%{user_passwords: user_passwords} = opts)
+       when is_list(user_passwords) do
     passwords =
       for {user, password} <- opts.user_passwords,
           is_binary(user),
@@ -99,8 +110,17 @@ defmodule NervesSSH.Options do
     %{opts | user_passwords: passwords}
   end
 
-  def normalize_user_passwords(opts) do
+  defp normalize_user_passwords(opts) do
     %{opts | user_passwords: []}
+  end
+
+  defp normalize_unlisted_password(%{unlisted_user_password: password} = opts)
+       when is_binary(password) do
+    %{opts | unlisted_user_password: PBKDF2.normalize(password)}
+  end
+
+  defp normalize_unlisted_password(opts) do
+    %{opts | unlisted_user_password: nil}
   end
 
   @doc """

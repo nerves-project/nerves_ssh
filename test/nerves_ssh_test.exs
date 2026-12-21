@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: 2021 Connor Rigby
 # SPDX-FileCopyrightText: 2022 Steffen Deusch
 # SPDX-FileCopyrightText: 2025 Ben Youngblood
+# SPDX-FileCopyrightText: 2026 Frank Hunleth
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -87,6 +88,23 @@ defmodule NervesSSHTest do
   test "username/password login" do
     start_nerves_ssh!({NervesSSH, nerves_ssh_config()})
     assert {:ok, "2", 0} == ssh_run("1 + 1", @username_login)
+  end
+
+  @tag :has_good_sshd_exec
+  test "password for unlisted usernames" do
+    opts = %{nerves_ssh_config() | unlisted_user_password: "password"}
+    start_nerves_ssh!({NervesSSH, opts})
+
+    assert {:ok, "2", 0} ==
+             ssh_run("1 + 1", user: ~c"anything", password: ~c"password")
+
+    :ok = NervesSSH.add_user("anything", "specific")
+
+    assert {:ok, "2", 0} ==
+             ssh_run("1 + 1", user: ~c"anything", password: ~c"specific")
+
+    refute {:ok, "2", 0} ==
+             ssh_run("1 + 1", user: ~c"anything", password: ~c"password")
   end
 
   @tag :has_good_sshd_exec
