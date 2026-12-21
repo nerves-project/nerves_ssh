@@ -90,9 +90,8 @@ defmodule NervesSSH do
   @doc """
   Add a user credential to the SSH daemon
 
-  The password may be plaintext or a PBKDF2-SHA256 hash.
-  Plaintext is hashed on initialization. This may slow down start
-  time.
+  The password may be plaintext or a PBKDF2-SHA256 hash. Plaintext is hashed
+  before it is stored.
 
   Empty and `nil` passwords are not supported.
   """

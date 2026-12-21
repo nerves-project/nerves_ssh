@@ -26,6 +26,11 @@ defmodule NervesSSH.PBKDF2 do
 
   def normalize(_), do: @invalid
 
+  @doc false
+  @spec normalize_hash(String.t()) :: String.t()
+  def normalize_hash(@prefix <> _ = hash), do: hash
+  def normalize_hash(_), do: @invalid
+
   @doc """
   Create a salted PBKDF2-SHA256 hash from a password
 

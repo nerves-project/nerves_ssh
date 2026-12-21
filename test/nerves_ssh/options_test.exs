@@ -10,7 +10,9 @@ defmodule NervesSSH.OptionsTest do
   import Bitwise
 
   alias NervesSSH.Options
+  alias NervesSSH.PBKDF2
 
+  @password_hash "pbkdf2_sha256$600000$00112233445566778899aabbccddeeff$gcP7MT74Z6xJ77jXqUSRPmhFhtWn6po5cEnG/ri+VGU="
   @rsa_public_key String.trim(File.read!("test/fixtures/good_user_dir/id_rsa.pub"))
   @rsa_public_key_decoded elem(hd(:ssh_file.decode(@rsa_public_key, :auth_keys)), 0)
   @ecdsa_public_key "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBK9UY+mjrTRdnO++HmV3TbSJkTkyR1tEqz0dITc3TD4l+WWIqvbOtUg2MN/Tg+bWtvD6aEX7/fjCGTxwe7BmaoI="
@@ -115,8 +117,8 @@ defmodule NervesSSH.OptionsTest do
         port: 0,
         user_dir: user_dir,
         system_dir: Path.absname("test/fixtures/system_dir"),
-        user_passwords: [{"alice", "password"}, {"bob", "1234"}],
-        unlisted_user_password: "secret"
+        user_passwords: [{"alice", @password_hash}, {"bob", "1234"}],
+        unlisted_user_password: PBKDF2.hash("secret")
       )
 
     pid = start_supervised!({NervesSSH, opts})
@@ -131,11 +133,12 @@ defmodule NervesSSH.OptionsTest do
 
     # Success cases
     assert true == fun.(~c"alice", ~c"password", ip_port, :undefined)
-    assert true == fun.(~c"bob", ~c"1234", ip_port, 1)
     assert true == fun.(~c"anyone", ~c"secret", ip_port, :undefined)
     assert {false, 2} == fun.(~c"alice", ~c"secret", ip_port, 1)
 
     # Retry or failure cases
+    assert {false, 1} == fun.(~c"bob", ~c"1234", ip_port, :undefined)
+    assert {false, 1} == fun.(~c"bob", ~c"secret", ip_port, :undefined)
     assert {false, 1} == fun.(~c"alice", ~c"nope", ip_port, :undefined)
     assert {false, 1} == fun.(~c"alice", List.duplicate(?a, 6000), ip_port, :undefined)
     assert :disconnect == fun.(~c"alice", ~c"nope", ip_port, 3)
@@ -147,21 +150,23 @@ defmodule NervesSSH.OptionsTest do
     assert Options.new(unlisted_user_password: nil).unlisted_user_password == nil
     assert Options.new(unlisted_user_password: :invalid).unlisted_user_password == nil
 
-    opts = Options.new(user_passwords: "invalid", unlisted_user_password: "secret")
+    opts = Options.new(user_passwords: "invalid", unlisted_user_password: @password_hash)
     assert opts.user_passwords == []
-    assert NervesSSH.PBKDF2.verify?(opts.unlisted_user_password, "secret")
+    assert opts.unlisted_user_password == @password_hash
 
-    assert [{"alice", hash}] =
+    assert [{"alice", @password_hash}] ==
              Options.new(
                user_passwords: [
-                 {"alice", "password"},
+                 {"alice", @password_hash},
                  {:bob, "password"},
                  {"eve", nil},
                  {"mallory", 123}
                ]
              ).user_passwords
 
-    assert NervesSSH.PBKDF2.verify?(hash, "password")
+    opts = Options.new(unlisted_user_password: "secret")
+    refute opts.unlisted_user_password == "secret"
+    refute PBKDF2.verify?(opts.unlisted_user_password, "secret")
   end
 
   test "adding user/password to options" do
@@ -172,14 +177,14 @@ defmodule NervesSSH.OptionsTest do
     updated = Options.add_user(opts, "jon", "wat")
 
     assert [{"jon", jon}] = updated.user_passwords
-    assert NervesSSH.PBKDF2.verify?(jon, "wat")
+    assert PBKDF2.verify?(jon, "wat")
     refute jon == "wat"
 
     assert_raise FunctionClauseError, fn -> Options.add_user(opts, "frank", "") end
   end
 
   test "removing user from options" do
-    opts = Options.new(user_passwords: [{"howdy", "partner"}])
+    opts = Options.new(user_passwords: [{"howdy", @password_hash}])
 
     assert Options.remove_user(opts, "howdy").user_passwords == []
   end
