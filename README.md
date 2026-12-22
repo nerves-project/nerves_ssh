@@ -135,6 +135,20 @@ Host nerves.local
     StrictHostKeyChecking no
 ```
 
+### SSH hardening
+
+The Erlang SSH daemon supports various
+[hardening](https://www.erlang.org/doc/apps/ssh/hardening.html) options, and
+NervesSSH sets many with defaults more appropriate for embedded devices. All of
+these can be overridden by using the `:daemon_option_overrides` option.
+
+The following table summarizes NervesSSH defaults:
+
+| Option            | Erlang default | NervesSSH setting | Reason                                                                            |
+| ----------------- | -------------- | ----------------- | --------------------------------------------------------------------------------- |
+| `:parallel_login` | `false`        | `true`            | Unresponsive connections can prevent legit logins if parallel login isn't enabled |
+| `:max_sessions`   | `1024`         | `16`              | Embedded devices don't need as many connections as servers                        |
+
 ## Authentication
 
 It's possible to set up a number of authentication strategies with the Erlang

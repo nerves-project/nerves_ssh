@@ -37,7 +37,9 @@ defmodule NervesSSH.OptionsTest do
       # {:shell, {Elixir.IEx, :start, [[dot_iex_path: @dot_iex_path]]}},
       # {:exec, &start_exec/3},
       {:subsystems, [:ssh_sftpd.subsystem_spec(cwd: ~c"/")]},
-      {:inet, :inet6}
+      {:inet, :inet6},
+      {:parallel_login, true},
+      {:max_sessions, 16}
     ])
 
     {NervesSSH.Keys, key_cb_private} = daemon_options[:key_cb]
@@ -203,10 +205,12 @@ defmodule NervesSSH.OptionsTest do
     assert daemon_options[:inet] == :inet6
 
     # Now check that it can be overridden.
-    opts = Options.new(daemon_option_overrides: [inet: :inet])
+    opts =
+      Options.new(daemon_option_overrides: [inet: :inet, parallel_login: false, max_sessions: 4])
+
     daemon_options = Options.daemon_options(opts)
 
-    assert daemon_options[:inet] == :inet
+    assert_options(daemon_options, inet: :inet, parallel_login: false, max_sessions: 4)
   end
 
   test "sanitizing out bad subsystems" do
