@@ -152,9 +152,21 @@ defmodule NervesSSH.Options do
   Add an authorized key
   """
   @spec add_authorized_key(t(), String.t()) :: t()
-  def add_authorized_key(%__MODULE__{} = opts, key) do
-    update_in(opts.authorized_keys, &Enum.uniq(&1 ++ [key]))
-    |> decode_authorized_keys()
+  def add_authorized_key(%__MODULE__{} = opts, text) do
+    # Filter out anything malformed or blank
+    filtered_keys = safe_authorized_keys(text)
+
+    if filtered_keys != [] do
+      update_in(opts.authorized_keys, &Enum.uniq(&1 ++ filtered_keys))
+      |> decode_authorized_keys()
+    else
+      opts
+    end
+  end
+
+  defp safe_authorized_keys(text) do
+    :binary.split(text, "\n", [:global])
+    |> Enum.filter(fn line -> safe_authorized_key_decode(line) != [] end)
   end
 
   @doc """
@@ -209,11 +221,24 @@ defmodule NervesSSH.Options do
   """
   @spec decode_authorized_keys(t()) :: t()
   def decode_authorized_keys(%__MODULE__{} = opts) do
+    # Decode line by line to reduce blast radius of malformed keys
     keys =
-      for {key, _} <- Enum.flat_map(opts.authorized_keys, &:ssh_file.decode(&1, :auth_keys)),
-          do: key
+      opts.authorized_keys
+      |> Enum.flat_map(&:binary.split(&1, "\n", [:global]))
+      |> Enum.flat_map(&safe_authorized_key_decode/1)
 
     update_in(opts.decoded_authorized_keys, &Enum.uniq(&1 ++ keys))
+  end
+
+  defp safe_authorized_key_decode(line) do
+    case :ssh_file.decode(line, :auth_keys) do
+      [{key, _} | _] -> [key]
+      _ -> []
+    end
+  rescue
+    _ ->
+      Logger.warning("[NervesSSH] Skipping malformed authorized key")
+      []
   end
 
   @doc """

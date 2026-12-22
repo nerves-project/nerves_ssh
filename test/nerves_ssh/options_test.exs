@@ -8,6 +8,7 @@
 defmodule NervesSSH.OptionsTest do
   use ExUnit.Case
   import Bitwise
+  import ExUnit.CaptureLog
 
   alias NervesSSH.Options
   alias NervesSSH.PBKDF2
@@ -65,6 +66,32 @@ defmodule NervesSSH.OptionsTest do
   test "authorized keys as one string" do
     opts = Options.new(authorized_keys: [@rsa_public_key <> "\n" <> @ecdsa_public_key])
     assert opts.decoded_authorized_keys == [@rsa_public_key_decoded, @ecdsa_public_key_decoded]
+  end
+
+  test "malformed configured key lines are preserved without hiding valid keys" do
+    input =
+      Enum.join(
+        [
+          "# keep this comment",
+          "",
+          "ssh-ed25519 AAAA!!!notbase64",
+          @rsa_public_key,
+          "ssh-rsa AAAAB3NzaC1yc2E=",
+          "ssh-ed25519 " <> Base.encode64("not a key"),
+          @ecdsa_public_key
+        ],
+        "\n"
+      )
+
+    assert capture_log(fn ->
+             opts = Options.new(authorized_keys: [input])
+             assert opts.authorized_keys == [input]
+
+             assert opts.decoded_authorized_keys == [
+                      @rsa_public_key_decoded,
+                      @ecdsa_public_key_decoded
+                    ]
+           end) =~ "Skipping malformed authorized key"
   end
 
   test "add authorized keys" do
