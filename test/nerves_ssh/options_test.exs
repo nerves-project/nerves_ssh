@@ -308,6 +308,7 @@ defmodule NervesSSH.OptionsTest do
       key_path = Path.join(sys_dir, "ssh_host_ed25519_key")
       assert File.exists?(key_path)
       assert (File.stat!(key_path).mode &&& 0o777) == 0o600
+      assert {:ok, _key} = :ssh_file.host_key(:"ssh-ed25519", daemon_opts)
     end
 
     test "can generate an Ed25519 host key when file is bad", %{sys_dir: sys_dir} do

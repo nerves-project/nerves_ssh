@@ -27,8 +27,8 @@ defmodule NervesSSH do
   @typedoc false
   @type state :: %__MODULE__{
           opts: Options.t(),
-          sshd: pid(),
-          sshd_ref: reference()
+          sshd: pid() | nil,
+          sshd_ref: reference() | nil
         }
   defstruct opts: [], sshd: nil, sshd_ref: nil
 
@@ -219,7 +219,7 @@ defmodule NervesSSH do
     # NOTE: we can't link to the SSH daemon process, so we must manually stop
     # it if we terminate. terminate/2 is not guaranteed to be called, so it's
     # possible that this is not called.
-    :ssh.stop_daemon(state.sshd)
+    if state.sshd, do: :ssh.stop_daemon(state.sshd), else: :ok
   end
 
   defp try_save_authorized_keys(state) do

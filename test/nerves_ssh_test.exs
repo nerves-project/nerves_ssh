@@ -78,6 +78,42 @@ defmodule NervesSSHTest do
   end
 
   @tag :has_good_sshd_exec
+  @tag :tmp_dir
+  test "first startup works with a newly generated host key", %{tmp_dir: system_dir} do
+    config = %{nerves_ssh_config() | system_dir: system_dir, user_dir: system_dir}
+    start_nerves_ssh!({NervesSSH, config})
+
+    assert {:ok, "2", 0} == ssh_run("1 + 1", @key_login)
+    assert File.regular?(Path.join(system_dir, "ssh_host_ed25519_key"))
+  end
+
+  @tag :has_good_sshd_exec
+  @tag :tmp_dir
+  test "startup works when the generated host key cannot be saved", %{tmp_dir: system_dir} do
+    # Block writes at the key path even if the tests run as root.
+    key_path = Path.join(system_dir, "ssh_host_ed25519_key")
+    File.mkdir!(key_path)
+    config = %{nerves_ssh_config() | system_dir: system_dir, user_dir: system_dir}
+    start_nerves_ssh!({NervesSSH, config})
+
+    assert {:ok, "2", 0} == ssh_run("1 + 1", @key_login)
+    assert File.dir?(key_path)
+  end
+
+  @tag :tmp_dir
+  test "failed startup exits with the daemon error", %{tmp_dir: user_dir} do
+    config = %{
+      nerves_ssh_config()
+      | user_dir: user_dir,
+        daemon_option_overrides: [max_sessions: :invalid]
+    }
+
+    assert {:ok, pid} = GenServer.start(NervesSSH, config)
+    ref = Process.monitor(pid)
+    assert_receive {:DOWN, ^ref, :process, ^pid, {:ssh_daemon_error, {:error, _}}}, 2_000
+  end
+
+  @tag :has_good_sshd_exec
   test "username/password login" do
     start_nerves_ssh!({NervesSSH, nerves_ssh_config()})
     assert {:ok, "2", 0} == ssh_run("1 + 1", @username_login)
