@@ -373,7 +373,8 @@ defmodule NervesSSHTest do
     NervesSSH.add_authorized_key(@ed25519_public_key)
     new_opts = NervesSSH.configuration()
 
-    assert new_opts.authorized_keys == [@ed25519_public_key]
+    assert new_opts.authorized_keys == []
+    assert new_opts.persisted_authorized_keys == [@ed25519_public_key]
     assert new_opts.decoded_authorized_keys == [@ed25519_public_key_decoded]
     assert File.exists?(Path.join(tmp_user_dir, "authorized_keys"))
 
@@ -405,7 +406,12 @@ defmodule NervesSSHTest do
     new_malformed = "ssh-ed25519 AAAA!!!notbase64"
     assert :ok = NervesSSH.add_authorized_key(new_malformed)
     assert {:ok, "2", 0} == SSHEx.run(conn, "1 + 1")
-    assert NervesSSH.configuration().authorized_keys == [existing_malformed, @ed25519_public_key]
+
+    assert NervesSSH.configuration().persisted_authorized_keys == [
+             existing_malformed,
+             @ed25519_public_key
+           ]
+
     assert File.read!(path) == original
 
     assert :ok = NervesSSH.add_authorized_key(new_malformed <> "\n" <> @rsa_public_key)
@@ -413,15 +419,45 @@ defmodule NervesSSHTest do
   end
 
   @tag :has_good_sshd_exec
-  test "removing public key at runtime" do
-    tmp_user_dir = "/tmp/nerves_ssh/user_dir-add_key-#{:rand.uniform(1000)}"
-    File.rm_rf!(tmp_user_dir)
-    on_exit(fn -> File.rm_rf!(tmp_user_dir) end)
+  @tag :tmp_dir
+  test "configured keys stay out of the key file across runtime updates and restart", %{
+    tmp_dir: user_dir
+  } do
+    path = Path.join(user_dir, "authorized_keys")
+    config = %{nerves_ssh_config() | user_dir: user_dir}
+    start_nerves_ssh!({NervesSSH, config})
+
+    refute File.exists?(path)
+    same_key = @rsa_public_key <> " another comment"
+    assert :ok = NervesSSH.add_authorized_key(same_key)
+    assert :ok = NervesSSH.remove_authorized_key(@rsa_public_key)
+    refute File.exists?(path)
+    assert {:ok, "2", 0} == ssh_run("1 + 1", @key_login)
+
+    assert :ok = NervesSSH.add_authorized_key(same_key <> "\n" <> @ed25519_public_key)
+    assert File.read!(path) == @ed25519_public_key
+
+    stop_supervised!(NervesSSH)
+    start_nerves_ssh!({NervesSSH, config})
+
+    opts = NervesSSH.configuration()
+    assert opts.authorized_keys == [@rsa_public_key]
+    assert opts.persisted_authorized_keys == [@ed25519_public_key]
+    assert @ed25519_public_key_decoded in opts.decoded_authorized_keys
+    assert File.read!(path) == @ed25519_public_key
+  end
+
+  @tag :has_good_sshd_exec
+  @tag :tmp_dir
+  test "removing a file-backed public key at runtime", %{tmp_dir: user_dir} do
+    path = Path.join(user_dir, "authorized_keys")
+    File.write!(path, @ed25519_public_key)
 
     config = %{
       nerves_ssh_config()
-      | user_dir: tmp_user_dir,
-        authorized_keys: [@ed25519_public_key]
+      | user_dir: user_dir,
+        authorized_keys: [],
+        decoded_authorized_keys: []
     }
 
     start_nerves_ssh!({NervesSSH, config})
@@ -432,7 +468,9 @@ defmodule NervesSSHTest do
     new_opts = NervesSSH.configuration()
 
     assert new_opts.authorized_keys == []
+    assert new_opts.persisted_authorized_keys == []
     assert new_opts.decoded_authorized_keys == []
+    assert File.read!(path) == ""
 
     assert {:error, _} = ssh_run("1 + 1", @key_login)
   end

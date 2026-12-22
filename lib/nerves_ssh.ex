@@ -60,9 +60,10 @@ defmodule NervesSSH do
   Add an SSH public key to the authorized keys
 
   This also persists the key to `{USER_DIR}/authorized_keys` so that it can be
-  used after restarting.
+  used after restarting. Malformed lines and keys already supplied by
+  configuration are not added to the file.
 
-  Call `configuration/0` to get the current list of authorized keys.
+  Call `configuration/0` to inspect both key sources.
 
   Example:
 
@@ -76,11 +77,12 @@ defmodule NervesSSH do
   end
 
   @doc """
-  Remove an SSH public key from the authorized keys
+  Remove a file-backed SSH public key
 
   This looks for an exact match. Call `configuration/0` to get the list of
-  authorized keys to find those to remove. The `{USER_DIR}/authorized_keys`
-  will be updated to save the change.
+  `:persisted_authorized_keys` entries to find those to remove. The
+  `{USER_DIR}/authorized_keys` file is updated when a matching entry is removed.
+  A key also supplied by configuration remains authorized.
   """
   @spec remove_authorized_key(GenServer.name(), String.t()) :: :ok
   def remove_authorized_key(name \\ @default_name, key) when is_binary(key) do
@@ -152,10 +154,7 @@ defmodule NervesSSH do
 
   @impl GenServer
   def handle_continue(:start_daemon, state) do
-    state =
-      update_in(state.opts, &Options.load_authorized_keys/1)
-      |> try_save_authorized_keys()
-
+    state = update_in(state.opts, &Options.load_authorized_keys/1)
     daemon_options = Options.daemon_options(state.opts)
 
     # Handle the case where we're restarted and terminate/2 wasn't called to
@@ -202,11 +201,13 @@ defmodule NervesSSH do
 
   def handle_call({fun, key}, _from, state)
       when fun in [:add_authorized_key, :remove_authorized_key] do
-    state =
-      update_in(state.opts, &apply(Options, fun, [&1, key]))
-      |> try_save_authorized_keys()
+    opts = apply(Options, fun, [state.opts, key])
 
-    {:reply, :ok, state}
+    if opts.persisted_authorized_keys != state.opts.persisted_authorized_keys do
+      try_save_authorized_keys(opts)
+    end
+
+    {:reply, :ok, %{state | opts: opts}}
   end
 
   def handle_call({fun, args}, _from, state) when fun in [:add_user, :remove_user] do
@@ -236,14 +237,13 @@ defmodule NervesSSH do
     if state.sshd, do: :ssh.stop_daemon(state.sshd), else: :ok
   end
 
-  defp try_save_authorized_keys(state) do
-    case Options.save_authorized_keys(state.opts) do
+  defp try_save_authorized_keys(opts) do
+    case Options.save_authorized_keys(opts) do
       :ok ->
-        state
+        :ok
 
       error ->
         Logger.warning("[NervesSSH] Failed to save authorized_keys file: #{inspect(error)}")
-        state
     end
   end
 end

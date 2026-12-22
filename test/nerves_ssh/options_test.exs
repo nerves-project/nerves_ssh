@@ -110,19 +110,23 @@ defmodule NervesSSH.OptionsTest do
       |> Options.add_authorized_key(@rsa_public_key)
       |> Options.add_authorized_key(@ecdsa_public_key)
 
-    assert added.authorized_keys == [@rsa_public_key, @ecdsa_public_key]
+    assert added.authorized_keys == []
+    assert added.persisted_authorized_keys == [@rsa_public_key, @ecdsa_public_key]
     assert added.decoded_authorized_keys == [@rsa_public_key_decoded, @ecdsa_public_key_decoded]
   end
 
-  test "remove authorized key" do
-    opts = Options.new(authorized_keys: [@rsa_public_key, @ecdsa_public_key])
-    assert opts.authorized_keys == [@rsa_public_key, @ecdsa_public_key]
-    assert opts.decoded_authorized_keys == [@rsa_public_key_decoded, @ecdsa_public_key_decoded]
+  test "removing a file-backed copy does not revoke a configured key" do
+    opts =
+      Options.new(
+        authorized_keys: [@rsa_public_key],
+        persisted_authorized_keys: [@rsa_public_key, @ecdsa_public_key]
+      )
 
     removed = Options.remove_authorized_key(opts, @rsa_public_key)
 
-    assert removed.authorized_keys == [@ecdsa_public_key]
-    assert removed.decoded_authorized_keys == [@ecdsa_public_key_decoded]
+    assert removed.authorized_keys == [@rsa_public_key]
+    assert removed.persisted_authorized_keys == [@ecdsa_public_key]
+    assert removed.decoded_authorized_keys == [@rsa_public_key_decoded, @ecdsa_public_key_decoded]
   end
 
   test "load authorized keys from file" do
@@ -130,7 +134,8 @@ defmodule NervesSSH.OptionsTest do
       Options.new(user_dir: "test/fixtures/system_dir")
       |> Options.load_authorized_keys()
 
-    assert opts.authorized_keys == [@rsa_public_key]
+    assert opts.authorized_keys == []
+    assert opts.persisted_authorized_keys == [@rsa_public_key]
     assert opts.decoded_authorized_keys == [@rsa_public_key_decoded]
   end
 
@@ -138,11 +143,14 @@ defmodule NervesSSH.OptionsTest do
   test "can save authorized_keys to file", %{tmp_dir: user_dir} do
     authorized_keys = Path.join(user_dir, "authorized_keys")
 
-    %Options{user_dir: user_dir, authorized_keys: [@rsa_public_key]}
-    |> Options.save_authorized_keys()
+    opts = %Options{
+      user_dir: user_dir,
+      authorized_keys: [@ecdsa_public_key],
+      persisted_authorized_keys: [@rsa_public_key]
+    }
 
-    assert File.exists?(authorized_keys)
-    assert String.contains?(File.read!(authorized_keys), @rsa_public_key)
+    assert :ok = Options.save_authorized_keys(opts)
+    assert File.read!(authorized_keys) == @rsa_public_key
   end
 
   @tag :tmp_dir

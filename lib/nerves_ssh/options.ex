@@ -11,10 +11,10 @@ defmodule NervesSSH.Options do
   @moduledoc """
   Defines option for running the SSH daemon.
 
-  The following fields are available:
+  The following modifiable fields are available:
 
   * `:name` - a name used to reference the NervesSSH-managed SSH daemon. Defaults to `NervesSSH`.
-  * `:authorized_keys` - a list of SSH authorized key file string
+  * `:authorized_keys` - a list of SSH authorized key strings that are not persisted
   * `:port` - the TCP port to use for the SSH daemon. Defaults to `22`.
   * `:subsystems` - a list of [SSH subsystems specs](https://erlang.org/doc/man/ssh.html#type-subsystem_spec) to start. Defaults to SFTP and `ssh_subsystem_fwup`
   * `:user_dir` - where to find authorized_keys file
@@ -25,6 +25,11 @@ defmodule NervesSSH.Options do
   * `:user_passwords` - a list of `{username, PBKDF2-SHA256 hash}` tuples
   * `:unlisted_user_password` - a PBKDF2-SHA256 hash for usernames not in `:user_passwords`
   * `:daemon_option_overrides` - additional options to pass to `:ssh.daemon/2`. These take precedence and are unchecked. Be careful using this since it can break other options.
+
+  The following fields are read-only:
+
+  * `:decoded_authorized_keys` - a list of decoded SSH keys from all sources
+  * `:persisted_authorized_keys` - a list of SSH authorized keys from the authorized_keys file
   """
 
   alias Nerves.Runtime.KV
@@ -50,6 +55,7 @@ defmodule NervesSSH.Options do
   @type t :: %__MODULE__{
           name: GenServer.name(),
           authorized_keys: [String.t()],
+          persisted_authorized_keys: [String.t()],
           decoded_authorized_keys: [:public_key.public_key()],
           user_passwords: [{String.t(), String.t()}],
           unlisted_user_password: String.t() | nil,
@@ -65,6 +71,7 @@ defmodule NervesSSH.Options do
 
   defstruct name: NervesSSH,
             authorized_keys: [],
+            persisted_authorized_keys: [],
             decoded_authorized_keys: [],
             user_passwords: [],
             unlisted_user_password: nil,
@@ -156,33 +163,33 @@ defmodule NervesSSH.Options do
   end
 
   @doc """
-  Add an authorized key
+  Add a file-backed authorized key unless it is already configured
   """
   @spec add_authorized_key(t(), String.t()) :: t()
   def add_authorized_key(%__MODULE__{} = opts, text) do
-    # Filter out anything malformed or blank
-    filtered_keys = safe_authorized_keys(text)
+    configured_keys = decode_keys(opts.authorized_keys)
 
-    if filtered_keys != [] do
-      update_in(opts.authorized_keys, &Enum.uniq(&1 ++ filtered_keys))
+    new_keys =
+      for line <- :binary.split(text, "\n", [:global]),
+          [key] <- [safe_authorized_key_decode(line)],
+          key not in configured_keys,
+          do: line
+
+    if new_keys != [] do
+      update_in(opts.persisted_authorized_keys, &Enum.uniq(&1 ++ new_keys))
       |> decode_authorized_keys()
     else
       opts
     end
   end
 
-  defp safe_authorized_keys(text) do
-    :binary.split(text, "\n", [:global])
-    |> Enum.filter(fn line -> safe_authorized_key_decode(line) != [] end)
-  end
-
   @doc """
-  Remove an authorized key
+  Remove a file-backed authorized key
   """
   @spec remove_authorized_key(t(), String.t()) :: t()
   def remove_authorized_key(%__MODULE__{} = opts, key) do
     %{opts | decoded_authorized_keys: []}
-    |> Map.update!(:authorized_keys, &for(k <- &1, k != key, do: k))
+    |> Map.update!(:persisted_authorized_keys, &for(k <- &1, k != key, do: k))
     |> decode_authorized_keys()
   end
 
@@ -211,7 +218,7 @@ defmodule NervesSSH.Options do
       {:ok, str} ->
         from_file = String.split(str, "\n", trim: true)
 
-        update_in(opts.authorized_keys, &Enum.uniq(&1 ++ from_file))
+        update_in(opts.persisted_authorized_keys, &Enum.uniq(&1 ++ from_file))
         |> decode_authorized_keys()
 
       {:error, err} ->
@@ -228,13 +235,15 @@ defmodule NervesSSH.Options do
   """
   @spec decode_authorized_keys(t()) :: t()
   def decode_authorized_keys(%__MODULE__{} = opts) do
-    # Decode line by line to reduce blast radius of malformed keys
-    keys =
-      opts.authorized_keys
-      |> Enum.flat_map(&:binary.split(&1, "\n", [:global]))
-      |> Enum.flat_map(&safe_authorized_key_decode/1)
+    keys = decode_keys(opts.authorized_keys ++ opts.persisted_authorized_keys)
 
     update_in(opts.decoded_authorized_keys, &Enum.uniq(&1 ++ keys))
+  end
+
+  defp decode_keys(entries) do
+    entries
+    |> Enum.flat_map(&:binary.split(&1, "\n", [:global]))
+    |> Enum.flat_map(&safe_authorized_key_decode/1)
   end
 
   defp safe_authorized_key_decode(line) do
@@ -249,14 +258,14 @@ defmodule NervesSSH.Options do
   end
 
   @doc """
-  Save the authorized keys to authorized_keys file
+  Save only file-backed keys to the authorized_keys file
   """
   @spec save_authorized_keys(t()) :: :ok | {:error, File.posix()}
   def save_authorized_keys(%__MODULE__{} = opts) do
     kpath = authorized_keys_path(opts)
 
     with :ok <- File.mkdir_p(Path.dirname(kpath)) do
-      formatted = Enum.join(opts.authorized_keys, "\n")
+      formatted = Enum.join(opts.persisted_authorized_keys, "\n")
       File.write(kpath, formatted)
     end
   end

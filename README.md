@@ -120,7 +120,7 @@ The `nerves_ssh_options` should be a `NervesSSH.Options` struct. See the
 
 NervesSSH supports the following configuration items:
 
-- `:authorized_keys` - a list of SSH authorized key file string
+- `:authorized_keys` - a list of SSH authorized keys that are not persisted
 - `:user_passwords` - a list of `{username, PBKDF2-SHA256 hash}` tuples
 - `:unlisted_user_password` - a PBKDF2-SHA256 hash for usernames not in `:user_passwords`
 - `:port` - the TCP port to use for the SSH daemon. Defaults to `22`.
@@ -247,8 +247,11 @@ config :nerves_ssh,
   ]
 ```
 
-See `NervesSSH.add_authorized_key/1` and `NervesSSH.remove_authorized_key/1` for
-managing public keys at runtime.
+Configured keys and keys in `{USER_DIR}/authorized_keys` both grant access.
+Configured keys are never copied to that file. Use
+`NervesSSH.add_authorized_key/1` and `NervesSSH.remove_authorized_key/1` to
+manage file-backed keys at runtime. Existing file entries, including keys copied
+there by earlier releases, remain authorized until removed from the file.
 
 ### Username/password authentication
 
