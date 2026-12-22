@@ -17,10 +17,10 @@ Manage an SSH daemon and its subsystems on Nerves devices. It has the following
 features:
 
 1. Automatic startup of the SSH daemon on initialization
-2. Ability to hook the SSH daemon into a supervision tree of your choosing
-3. Easy setup of SSH firmware updates for Nerves
-4. Easy shell and exec setup for Erlang, Elixir, and LFE
-5. Some protection from easy-to-make mistakes that would cause ssh to not be
+1. Ability to hook the SSH daemon into a supervision tree of your choosing
+1. Easy setup of SSH firmware updates for Nerves
+1. Easy shell and exec setup for Erlang, Elixir, and LFE
+1. Some protection from easy-to-make mistakes that would cause ssh to not be
    available
 
 ## Usage
@@ -67,8 +67,8 @@ your device inaccessible via SSH.
 ### Starting as part of one of your supervision trees
 
 If you want to do this, make sure that you do NOT specify `:nerves_ssh` in your
-`config.exs`. The `:nerves_ssh` key decides whether or not to automatically launch
-based on this.
+`config.exs`. The `:nerves_ssh` key decides whether or not to automatically
+launch based on this.
 
 Then when specifying the children for your supervisor, add `NervesSSH` like
 this:
@@ -86,19 +86,20 @@ The `nerves_ssh_options` should be a `NervesSSH.Options` struct. See the
 
 NervesSSH supports the following configuration items:
 
-* `:authorized_keys` - a list of SSH authorized key file string
-* `:user_passwords` - a list of `{username, PBKDF2-SHA256 hash}` tuples
-* `:unlisted_user_password` - a PBKDF2-SHA256 hash for usernames not in `:user_passwords`
-* `:port` - the TCP port to use for the SSH daemon. Defaults to `22`.
-* `:subsystems` - a list of [SSH subsystems specs](https://erlang.org/doc/man/ssh.html#type-subsystem_spec) to start.
+- `:authorized_keys` - a list of SSH authorized key file string
+- `:user_passwords` - a list of `{username, PBKDF2-SHA256 hash}` tuples
+- `:unlisted_user_password` - a PBKDF2-SHA256 hash for usernames not in `:user_passwords`
+- `:port` - the TCP port to use for the SSH daemon. Defaults to `22`.
+- `:subsystems` - a list of [SSH subsystems
+  specs](https://erlang.org/doc/man/ssh.html#type-subsystem_spec) to start.
   Defaults to SFTP and `ssh_subsystem_fwup`
-* `:system_dir` - where to find host keys. Defaults to `"/data/nerves_ssh"`
-* `:shell` - the language of the shell (`:elixir`, `:erlang`, `:lfe`,  or
+- `:system_dir` - where to find host keys. Defaults to `"/data/nerves_ssh"`
+- `:shell` - the language of the shell (`:elixir`, `:erlang`, `:lfe`, or
   `:disabled`). Defaults to `:elixir`.
-* `:exec` - the language to use for commands sent over ssh (`:elixir`,
-  `:erlang`, `lfe`, or `:disabled`). Defaults to `:elixir`.
-* `:iex_opts` - additional options to use when starting up IEx
-* `:daemon_option_overrides` - additional options to pass to `:ssh.daemon/2`.
+- `:exec` - the language to use for commands sent over ssh (`:elixir`, `:erlang`,
+  `lfe`, or `:disabled`). Defaults to `:elixir`.
+- `:iex_opts` - additional options to use when starting up IEx
+- `:daemon_option_overrides` - additional options to pass to `:ssh.daemon/2`.
   These take precedence and are unchecked. Be careful using this since it can
   break other options. MFAs may be used instead of function refs for OTP 28+.
 
@@ -171,8 +172,8 @@ config :nerves_ssh,
   ]
 ```
 
-See `NervesSSH.add_authorized_key/1` and `NervesSSH.remove_authorized_key/1`
-for managing public keys at runtime.
+See `NervesSSH.add_authorized_key/1` and `NervesSSH.remove_authorized_key/1` for
+managing public keys at runtime.
 
 ### Username/password authentication
 
@@ -230,41 +231,3 @@ example:
 ```sh
 env -i sftp nerves.local
 ```
-
-## Upgrade from `NervesFirmwareSSH`
-
-If you are migrating from `:nerves_firmware_ssh`, or updating to `:nerves_pack
->= 0.4.0`, you will need to make a few changes to your existing project.
-
-1. Generate a `upload.sh` script by running `mix firmware.gen.script` (if you
-   don't already have one)
-   - This is necessary because you will no longer have access to your old
-     `mix upload` command because `nerves_firmware_ssh` is being removed from
-     the project.
-2. Change all `:nerves_firmware_ssh` config values to `:nerves_ssh`. A command
-   like this would probably do the trick:
-
-    ```sh
-    grep -RIl nerves_firmware_ssh config/ | xargs sed -i 's/nerves_firmware_ssh/nerves_ssh/g'
-    ```
-
-3. Compile your new firmware that includes `:nerves_ssh` (or updated
-   `:nerves_pack`)
-    * **NOTE** Compiling your new firmware for the first time will generate a
-      warning about the old `upload.sh` script still being around. You can
-      ignore that **this one time** because you will need it for uploading to an
-      existing device still using port 8989.
-4. Upload your new firmware with `:nerves_ssh` using the **_old_** `upload.sh`
-   script (or whatever other method you have been using for OTA firmware
-   updates)
-5. After the new firmware with `:nerves_ssh` is on the device, then you'll need
-   to generate the new `upload.sh` script with `mix firmware.gen.script`, or see
-   [SSHSubsystemFwup](https://ssh-subsystem-fwup.hexdocs.pm/readme.html) for
-   other supported options
-
-## Goals
-
-* [X] Support public key authentication
-* [X] Support username/password authentication
-* [X] Device generated server certificate and key
-* [ ] Device generated username/password

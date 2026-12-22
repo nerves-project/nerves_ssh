@@ -49,6 +49,7 @@ defmodule NervesSSH.MixProject do
     [
       {:dialyxir, "~> 1.4", only: :dialyzer, runtime: false},
       {:ex_doc, "~> 0.22", only: :docs, runtime: false},
+      {:markdown_formatter, "~> 2.0", only: :dev, runtime: false},
       {:ssh_subsystem_fwup, "~> 0.5"},
       {:nerves_runtime, "~> 0.11"},
       # lfe currently requires `compile: "make"` to build and this is
