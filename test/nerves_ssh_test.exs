@@ -248,6 +248,38 @@ defmodule NervesSSHTest do
   end
 
   @tag :has_good_sshd_exec
+  @tag :tmp_dir
+  test "malformed key lines do not prevent startup or drop active sessions", %{tmp_dir: user_dir} do
+    path = Path.join(user_dir, "authorized_keys")
+    existing_malformed = "ssh-rsa AAAAB3NzaC1yc2E="
+    original = existing_malformed <> "\n" <> @ed25519_public_key
+    File.write!(path, original)
+
+    config = %{
+      nerves_ssh_config()
+      | user_dir: user_dir,
+        authorized_keys: [],
+        decoded_authorized_keys: []
+    }
+
+    start_nerves_ssh!({NervesSSH, config})
+
+    assert {:ok, conn} = ssh_connect(@key_login)
+    on_exit(fn -> :ssh.close(conn) end)
+    assert File.read!(path) == original
+    assert NervesSSH.configuration().decoded_authorized_keys == [@ed25519_public_key_decoded]
+
+    new_malformed = "ssh-ed25519 AAAA!!!notbase64"
+    assert :ok = NervesSSH.add_authorized_key(new_malformed)
+    assert {:ok, "2", 0} == SSHEx.run(conn, "1 + 1")
+    assert NervesSSH.configuration().authorized_keys == [existing_malformed, @ed25519_public_key]
+    assert File.read!(path) == original
+
+    assert :ok = NervesSSH.add_authorized_key(new_malformed <> "\n" <> @rsa_public_key)
+    assert File.read!(path) == original <> "\n" <> @rsa_public_key
+  end
+
+  @tag :has_good_sshd_exec
   test "removing public key at runtime" do
     tmp_user_dir = "/tmp/nerves_ssh/user_dir-add_key-#{:rand.uniform(1000)}"
     File.rm_rf!(tmp_user_dir)
