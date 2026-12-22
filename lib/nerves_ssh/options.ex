@@ -31,6 +31,13 @@ defmodule NervesSSH.Options do
   alias NervesSSH.PBKDF2
 
   require Logger
+  require Record
+
+  Record.defrecordp(
+    :ec_private_key,
+    :ECPrivateKey,
+    Record.extract(:ECPrivateKey, from_lib: "public_key/include/public_key.hrl")
+  )
 
   if Version.match?(System.version(), ">= 1.18.0") do
     @dot_iex_option :dot_iex
@@ -494,8 +501,7 @@ defmodule NervesSSH.Options do
   end
 
   defp generate_host_key(:"ssh-ed25519") do
-    {pub, priv} = :crypto.generate_key(:eddsa, :ed25519)
-    {:ed_pri, :ed25519, pub, priv}
+    :public_key.generate_key({:namedCurve, :ed25519})
   end
 
   defp generate_host_key(_alg) do
@@ -514,18 +520,18 @@ defmodule NervesSSH.Options do
         Logger.warning("""
         [NervesSSH] Failed to write generated SSH host key to #{path} - #{inspect(err)}
 
-        The SSH daemon wil continue to run and use the generated key, but a new host key
+        The SSH daemon will continue to run and use the generated key, but a new host key
         will be generated the next time the daemon is started.
         """)
     end
   end
 
-  defp encode_host_key({:ed_pri, alg, pub, priv}) do
+  defp encode_host_key(ec_private_key(publicKey: pub, privateKey: priv)) do
     # In future versions of Erlang, this might be supported.
     # But for now, manually create the expected format
     # See https://github.com/erlang/otp/pull/5520
 
-    alg_str = "ssh-#{alg}"
+    alg_str = "ssh-ed25519"
     alg_l = byte_size(alg_str)
     pub_l = byte_size(pub)
     pubbuff = <<alg_l::32, alg_str::binary, pub_l::32, pub::binary>>
