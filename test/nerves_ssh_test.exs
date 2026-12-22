@@ -136,6 +136,20 @@ defmodule NervesSSHTest do
              ssh_run("1 + 1", user: ~c"anything", password: ~c"password")
   end
 
+  test "valid_password? uses the current credentials and the unlisted-user fallback" do
+    opts = %{nerves_ssh_config() | unlisted_user_password: @password_hash}
+    start_nerves_ssh!({NervesSSH, opts})
+
+    assert NervesSSH.valid_password?("unlisted", "password")
+    refute NervesSSH.valid_password?("unlisted", "wrong")
+    refute NervesSSH.valid_password?("unlisted", "")
+
+    :ok = NervesSSH.add_user("test_user", "new-password")
+    assert NervesSSH.valid_password?("test_user", "new-password")
+    refute NervesSSH.valid_password?("test_user", "password")
+    refute NervesSSH.valid_password?(:not_running, "test_user", "new-password")
+  end
+
   @tag :has_good_sshd_exec
   test "PBKDF2 login and runtime user updates" do
     start_nerves_ssh!({NervesSSH, nerves_ssh_config()})

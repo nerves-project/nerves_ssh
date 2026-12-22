@@ -32,7 +32,10 @@ defmodule NervesSSH.UserPasswords do
     authorized?(name, user, pwd) || maybe_disconnect(attempt, user, ip_port)
   end
 
-  defp authorized?(name, user, pwd) do
+  @doc false
+  @spec authorized?(GenServer.name(), String.t() | charlist(), String.t() | charlist()) ::
+          boolean()
+  def authorized?(name, user, pwd) do
     user = to_string(user)
     pwd = to_string(pwd)
 
