@@ -110,6 +110,20 @@ defmodule NervesSSH do
   end
 
   @doc """
+  Check a username and plaintext password
+
+  This uses the same credentials as the built-in SSH password handler. No
+  failed attempt tracking or rate-limiting is done.
+
+  Returns `false` if the daemon is unavailable.
+  """
+  @spec valid_password?(GenServer.name(), String.t(), String.t()) :: boolean()
+  def valid_password?(name \\ @default_name, user, password)
+      when is_binary(user) and is_binary(password) do
+    NervesSSH.UserPasswords.authorized?(name, user, password)
+  end
+
+  @doc """
   Add a subsystem to the SSH daemon
 
   If a subsystem with the same name already exists, it will be replaced.
