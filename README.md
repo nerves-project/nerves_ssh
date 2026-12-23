@@ -138,16 +138,19 @@ Host nerves.local
 ### SSH hardening
 
 The Erlang SSH daemon supports various
-[hardening](https://www.erlang.org/doc/apps/ssh/hardening.html) options, and
-NervesSSH sets many with defaults more appropriate for embedded devices. All of
-these can be overridden by using the `:daemon_option_overrides` option.
+[hardening](https://www.erlang.org/doc/apps/ssh/hardening.html) options.
+NervesSSH sets these with defaults more appropriate for embedded devices. You
+can override these settings with `:daemon_option_overrides`.
 
-The following table summarizes NervesSSH defaults:
+| Option               | Erlang default                         | NervesSSH setting | Reason                                                                               |
+| -------------------- | -------------------------------------- | ----------------- | ------------------------------------------------------------------------------------ |
+| `:parallel_login`    | `false`                                | `true`            | Prevents one stalled login from holding up other clients.                            |
+| `:max_sessions`      | `1024` (OTP 29+), `:infinity` (OTP 28) | `16`              | Bounds resource use on embedded devices, including for unauthenticated connections.  |
+| `:id_string`         | `Erlang/<SSH application version>`     | `:random`         | Avoids advertising the Erlang SSH version in the banner.                             |
+| `:modify_algorithms` | No modifications                       | See below         | Prevents negotiation of legacy ciphers and selected key exchange and MAC algorithms. |
 
-| Option            | Erlang default | NervesSSH setting | Reason                                                                            |
-| ----------------- | -------------- | ----------------- | --------------------------------------------------------------------------------- |
-| `:parallel_login` | `false`        | `true`            | Unresponsive connections can prevent legit logins if parallel login isn't enabled |
-| `:max_sessions`   | `1024`         | `16`              | Embedded devices don't need as many connections as servers                        |
+The `:modify_algorithms` setting removes legacy algorithms from the OTP
+defaults.
 
 ## Authentication
 
