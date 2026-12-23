@@ -77,6 +77,50 @@ defmodule NervesSSHTest do
     assert {:ok, "2", 0} == ssh_run("1 + 1", @key_login)
   end
 
+  test "limits concurrent SFTP channels on one connection" do
+    start_nerves_ssh!({NervesSSH, nerves_ssh_config()})
+    assert {:ok, conn} = ssh_connect(@key_login)
+
+    try do
+      channels =
+        for _ <- 1..8 do
+          assert {:ok, channel} = :ssh_sftp.start_channel(conn, timeout: 2_000)
+          channel
+        end
+
+      case :ssh_sftp.start_channel(conn, timeout: 2_000) do
+        {:open_error, _, _, _} -> :ok
+        {:error, reason} -> refute reason == :timeout
+        other -> flunk("expected the ninth SFTP channel to be refused, got: #{inspect(other)}")
+      end
+
+      assert {:ok, _files} = :ssh_sftp.list_dir(hd(channels), ~c".", 2_000)
+    after
+      :ssh.close(conn)
+    end
+  end
+
+  test "idle timeouts reclaim connections without closing an open channel" do
+    config = %{
+      nerves_ssh_config()
+      | daemon_option_overrides: [max_initial_idle_time: 1_000, idle_time: 250]
+    }
+
+    start_nerves_ssh!({NervesSSH, config})
+    assert {:ok, unused_conn} = ssh_connect(@key_login)
+    unused_ref = Process.monitor(unused_conn)
+
+    assert {:ok, conn} = ssh_connect(@key_login)
+    ref = Process.monitor(conn)
+    assert {:ok, channel} = :ssh_sftp.start_channel(conn, timeout: 2_000)
+
+    assert_receive {:DOWN, ^unused_ref, :process, ^unused_conn, _}, 5_000
+    assert {:ok, _files} = :ssh_sftp.list_dir(channel, ~c".", 2_000)
+
+    assert :ok = :ssh_sftp.stop_channel(channel)
+    assert_receive {:DOWN, ^ref, :process, ^conn, _}, 5_000
+  end
+
   @tag :has_good_sshd_exec
   @tag :tmp_dir
   test "first startup works with a newly generated host key", %{tmp_dir: system_dir} do

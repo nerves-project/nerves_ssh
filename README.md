@@ -142,15 +142,23 @@ The Erlang SSH daemon supports various
 NervesSSH sets these with defaults more appropriate for embedded devices. You
 can override these settings with `:daemon_option_overrides`.
 
-| Option               | Erlang default                         | NervesSSH setting | Reason                                                                               |
-| -------------------- | -------------------------------------- | ----------------- | ------------------------------------------------------------------------------------ |
-| `:parallel_login`    | `false`                                | `true`            | Prevents one stalled login from holding up other clients.                            |
-| `:max_sessions`      | `1024` (OTP 29+), `:infinity` (OTP 28) | `16`              | Bounds resource use on embedded devices, including for unauthenticated connections.  |
-| `:id_string`         | `Erlang/<SSH application version>`     | `:random`         | Avoids advertising the Erlang SSH version in the banner.                             |
-| `:modify_algorithms` | No modifications                       | See below         | Prevents negotiation of legacy ciphers and selected key exchange and MAC algorithms. |
+| Option                   | Erlang default                                  | NervesSSH setting | Reason                                                                                                   |
+| ------------------------ | ----------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------- |
+| `:parallel_login`        | `false`                                         | `true`            | Prevents one stalled login from holding up other clients                                                 |
+| `:max_sessions`          | `1024` or `:infinity`, depending on OTP release | `16`              | Bounds resource use on embedded devices, including for unauthenticated connections                       |
+| `:max_channels`          | `256` or `:infinity`, depending on OTP release  | `8`               | Limits how many shells, commands, or subsystems a single connection can run at once                      |
+| `:hello_timeout`         | `30_000` ms                                     | `10_000` ms       | Frees the connection slot sooner if the client doesn't send an SSH greeting                              |
+| `:negotiation_timeout`   | `120_000` ms                                    | `60_000` ms       | Frees slots sooner when key exchange or authentication stalls, while allowing time for interactive login |
+| `:max_initial_idle_time` | `:infinity`                                     | `60_000` ms       | Reclaims connections that authenticate but never open a channel                                          |
+| `:idle_time`             | `:infinity`                                     | `300_000` ms      | Reclaims connections five minutes after the last channel closes, leaving time for connection reuse       |
+| `:id_string`             | `Erlang/<SSH application version>`              | `:random`         | Avoids advertising the Erlang SSH version in the banner                                                  |
+| `:modify_algorithms`     | No modifications                                | See below         | Prevents negotiation of legacy ciphers and selected key exchange and MAC algorithms                      |
 
 The `:modify_algorithms` setting removes legacy algorithms from the OTP
 defaults.
+
+The channel-idle timeouts do not limit how long an open shell, SFTP session, or
+firmware update can run.
 
 See [ssh-audit](https://github.com/jtesta/ssh-audit) for one third-party tool
 for checking your SSH configuration.
