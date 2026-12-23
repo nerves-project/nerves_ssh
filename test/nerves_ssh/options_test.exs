@@ -37,7 +37,7 @@ defmodule NervesSSH.OptionsTest do
       {:id_string, :random},
       # {:shell, {Elixir.IEx, :start, [[dot_iex_path: @dot_iex_path]]}},
       # {:exec, &start_exec/3},
-      {:subsystems, [:ssh_sftpd.subsystem_spec(cwd: ~c"/")]},
+      {:subsystems, [:ssh_sftpd.subsystem_spec(cwd: ~c"/", max_handles: 64, max_files: 64)]},
       {:inet, :inet6},
       {:parallel_login, true},
       {:max_sessions, 16}

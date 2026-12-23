@@ -160,6 +160,19 @@ defaults.
 The channel-idle timeouts do not limit how long an open shell, SFTP session, or
 firmware update can run.
 
+The built-in [SFTP
+subsystem](https://www.erlang.org/doc/apps/ssh/ssh_sftpd.html) also has
+hardening options:
+
+| Option         | Erlang default  | NervesSSH setting | Reason                                                                  |
+| -------------- | --------------- | ----------------- | ----------------------------------------------------------------------- |
+| `:max_handles` | `1000`          | `64`              | Limits open file and directory handles per SFTP channel                 |
+| `:max_files`   | `0` (unlimited) | `64`              | Returns directory entries in batches without limiting the total listing |
+
+These are subsystem options. To override them, supply an SFTP spec built with
+`:ssh_sftpd.subsystem_spec/1` in `:subsystems`. The default SFTP subsystem still
+starts in `/` and does not change filesystem access restrictions.
+
 See [ssh-audit](https://github.com/jtesta/ssh-audit) for one third-party tool
 for checking your SSH configuration.
 
