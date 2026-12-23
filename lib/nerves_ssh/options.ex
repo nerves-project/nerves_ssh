@@ -288,6 +288,11 @@ defmodule NervesSSH.Options do
       parallel_login: true,
       # Cap sessions to limit max resource usage
       max_sessions: 16,
+      max_channels: 8,
+      hello_timeout: 10_000,
+      negotiation_timeout: 60_000,
+      max_initial_idle_time: 60_000,
+      idle_time: 300_000,
       modify_algorithms: [
         rm: [
           kex: [
