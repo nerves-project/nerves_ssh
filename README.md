@@ -152,6 +152,9 @@ can override these settings with `:daemon_option_overrides`.
 The `:modify_algorithms` setting removes legacy algorithms from the OTP
 defaults.
 
+See [ssh-audit](https://github.com/jtesta/ssh-audit) for one third-party tool
+for checking your SSH configuration.
+
 ## Authentication
 
 It's possible to set up a number of authentication strategies with the Erlang

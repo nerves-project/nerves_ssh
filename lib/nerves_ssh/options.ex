@@ -282,17 +282,12 @@ defmodule NervesSSH.Options do
   defp base_opts() do
     [
       inet: :inet6,
+      # Don't give away our SSH stack
+      id_string: :random,
       # Parallel login reduces ability for stalled sessions locking legit users out
       parallel_login: true,
       # Cap sessions to limit max resource usage
       max_sessions: 16,
-      disconnectfun: fn _reason -> false end
-    ] ++ hardening_opts()
-  end
-
-  defp hardening_opts() do
-    [
-      id_string: :random,
       modify_algorithms: [
         rm: [
           kex: [
