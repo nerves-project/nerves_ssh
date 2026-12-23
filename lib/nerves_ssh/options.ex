@@ -69,7 +69,7 @@ defmodule NervesSSH.Options do
             user_passwords: [],
             unlisted_user_password: nil,
             port: 22,
-            subsystems: [:ssh_sftpd.subsystem_spec(cwd: ~c"/")],
+            subsystems: [:ssh_sftpd.subsystem_spec(cwd: ~c"/", max_handles: 64, max_files: 64)],
             system_dir: "/data/nerves_ssh",
             user_dir: "/data/nerves_ssh/default_user",
             shell: :elixir,

@@ -100,6 +100,45 @@ defmodule NervesSSHTest do
     end
   end
 
+  @tag :tmp_dir
+  test "SFTP reuses handle capacity after a file closes", %{tmp_dir: dir} do
+    path = Path.join(dir, "file")
+    File.write!(path, "")
+
+    start_nerves_ssh!({NervesSSH, nerves_ssh_config()})
+    assert {:ok, conn} = ssh_connect(@key_login)
+    on_exit(fn -> :ssh.close(conn) end)
+    assert {:ok, channel} = :ssh_sftp.start_channel(conn, timeout: 2_000)
+
+    handles =
+      for _ <- 1..64 do
+        assert {:ok, handle} = :ssh_sftp.open(channel, to_charlist(path), [:read], 2_000)
+        handle
+      end
+
+    assert {:error, :failure} = :ssh_sftp.opendir(channel, to_charlist(dir), 2_000)
+    assert :ok = :ssh_sftp.close(channel, hd(handles), 2_000)
+    assert {:ok, _handle} = :ssh_sftp.opendir(channel, to_charlist(dir), 2_000)
+  end
+
+  @tag :tmp_dir
+  test "SFTP returns large directories in batches", %{tmp_dir: dir} do
+    names = for i <- 1..65, do: "file-#{i}"
+    for name <- names, do: File.write!(Path.join(dir, name), "")
+
+    start_nerves_ssh!({NervesSSH, nerves_ssh_config()})
+    assert {:ok, conn} = ssh_connect(@key_login)
+    on_exit(fn -> :ssh.close(conn) end)
+    assert {:ok, channel} = :ssh_sftp.start_channel(conn, timeout: 2_000)
+    assert {:ok, handle} = :ssh_sftp.opendir(channel, to_charlist(dir), 2_000)
+
+    assert {:ok, entries} = :ssh_sftp.readdir(channel, handle, 2_000)
+    assert length(entries) == 64
+    assert {:ok, [last]} = :ssh_sftp.readdir(channel, handle, 2_000)
+    assert :eof = :ssh_sftp.readdir(channel, handle, 2_000)
+    assert Enum.sort(Enum.map([last | entries], &to_string(elem(&1, 0)))) == Enum.sort(names)
+  end
+
   test "idle timeouts reclaim connections without closing an open channel" do
     config = %{
       nerves_ssh_config()
