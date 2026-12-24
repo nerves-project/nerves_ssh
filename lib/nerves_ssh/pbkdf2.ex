@@ -57,25 +57,41 @@ defmodule NervesSSH.PBKDF2 do
     end
   end
 
-  @doc false
-  @spec verify?(String.t(), String.t()) :: boolean()
-  def verify?(hash, password)
-      when is_binary(hash) and byte_size(hash) <= 160 and is_binary(password) and
-             byte_size(password) in 1..@max_password_bytes do
+  @doc """
+  Decode the string form of a PBKDF2-SHA256 password hash.
+
+  Returns `{:ok, {:pbkdf2_sha256, salt, rounds, derived_key}}` on success or
+  `:error` for an invalid or unsupported hash. Use the decoded values with
+  `:crypto.pbkdf2_hmac/5` to verify a password.
+  """
+  @spec parse(String.t() | nil) ::
+          {:ok, {:pbkdf2_sha256, binary(), pos_integer(), binary()}} | :error
+  def parse(hash) when is_binary(hash) and byte_size(hash) <= 160 do
     with [_, rounds_string, salt, encoded] <- Regex.run(@record, hash),
          {rounds, ""} when rounds in @allowed_iterations <- Integer.parse(rounds_string),
          {:ok, expected} when byte_size(expected) == 32 <- Base.decode64(encoded) do
-      actual = :crypto.pbkdf2_hmac(:sha256, password, salt, rounds, 32)
-      :crypto.hash_equals(expected, actual)
+      {:ok, {:pbkdf2_sha256, salt, rounds, expected}}
     else
-      _ -> false
+      _ -> :error
     end
   end
 
-  def verify?(_hash, _password) do
-    # Match the configured hash cost for failed checks.
-    actual = :crypto.pbkdf2_hmac(:sha256, "*", "nerves-ssh-dummy-salt", default_iterations(), 32)
-    _ = :crypto.hash_equals(<<0::256>>, actual)
-    false
+  def parse(_), do: :error
+
+  @doc false
+  @spec verify?(String.t() | nil, String.t() | nil) :: boolean()
+  def verify?(hash, password) do
+    with true <- is_binary(password),
+         true <- byte_size(password) in 1..@max_password_bytes,
+         {:ok, {:pbkdf2_sha256, salt, rounds, expected}} <- parse(hash) do
+      actual = :crypto.pbkdf2_hmac(:sha256, password, salt, rounds, 32)
+      :crypto.hash_equals(expected, actual)
+    else
+      _ ->
+        # Match the configured hash cost for failed checks.
+        x = :crypto.pbkdf2_hmac(:sha256, "*", "nerves-ssh-dummy-salt", default_iterations(), 32)
+        _ = :crypto.hash_equals(<<0::256>>, x)
+        false
+    end
   end
 end
