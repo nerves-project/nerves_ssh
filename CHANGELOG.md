@@ -5,6 +5,39 @@
 
 # Changelog
 
+## v2.0.0
+
+This release has a number of security-related changes to improve the default
+configuration. It has breaking changes so see the upgrading section.
+
+### Upgrading
+
+* Configured SSH keys are no longer copied to `authorized_keys`. Runtime key
+  removal affects only file-backed keys, now listed separately in
+  `configuration/0` as `persisted_authorized_keys`. Remove any old copies
+  from disk when revoking or rotating configured keys.
+* Passwords in application configuration must be PBKDF2-SHA256 hashes.
+  Replace plaintext entries with hashes from `mix nerves_ssh.gen_password`.
+  `NervesSSH.add_user/3` still accepts plaintext at runtime.
+
+### Updates
+
+* Add an Igniter installer and `mix nerves_ssh.add_user` for project setup.
+  These are only present when using Igniter. Nerves 2 strips the mix tasks from
+  release firmware.
+* Add `:unlisted_user_password`, configurable PBKDF2 iterations, and APIs for
+  checking credentials outside SSH and parsing password hashes.
+* Enable parallel SSH logins so a stalled handshake doesn't block other
+  clients. Tighten SSH timeouts and resource limits, and cap SFTP handles
+  and directory response sizes. See `README.md` for new defaults and reasoning.
+
+### Fixes
+
+* Skip malformed or unsupported authorized keys without dropping valid keys.
+* Use newly generated Ed25519 host keys on first startup, even when they
+  cannot be saved, and preserve the original error if startup fails. This fixes
+  an unneeded crash/restart.
+
 ## v1.4.0
 
 This release removes support for empty password logins (not public key, but user
