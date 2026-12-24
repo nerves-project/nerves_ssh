@@ -19,6 +19,7 @@ path = [
  "test/fixtures/good_user_dir/id_ed25519.pub",
  "test/fixtures/good_user_dir/id_rsa",
  "test/fixtures/good_user_dir/id_rsa.pub",
+ "test/fixtures/id_mldsa44_ed25519.pub",
  "test/fixtures/iex.exs",
  "test/fixtures/system_dir/authorized_keys",
  "test/fixtures/system_dir/ssh_host_ed25519_key",

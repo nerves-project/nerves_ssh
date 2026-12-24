@@ -68,6 +68,13 @@ defmodule NervesSSH.OptionsTest do
     assert opts.decoded_authorized_keys == [@rsa_public_key_decoded, @ecdsa_public_key_decoded]
   end
 
+  test "unsupported OpenSSH ML-DSA keys do not prevent decoding supported keys" do
+    hybrid_key = File.read!("test/fixtures/id_mldsa44_ed25519.pub")
+    opts = Options.new(authorized_keys: [hybrid_key <> @rsa_public_key])
+
+    assert opts.decoded_authorized_keys == [@rsa_public_key_decoded]
+  end
+
   test "malformed configured key lines are preserved without hiding valid keys" do
     input =
       Enum.join(
