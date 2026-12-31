@@ -68,6 +68,22 @@ defmodule NervesSSH.OptionsTest do
     assert opts.decoded_authorized_keys == [@rsa_public_key_decoded, @ecdsa_public_key_decoded]
   end
 
+  test "decodes an ECDSA P-384 authorized key" do
+    key = File.read!("test/fixtures/id_ecdsa_p384.pub")
+    opts = Options.new(authorized_keys: [key])
+
+    assert [{{:ECPoint, <<4, _::binary-size(96)>>}, {:namedCurve, {1, 3, 132, 0, 34}}}] =
+             opts.decoded_authorized_keys
+  end
+
+  test "decodes an ECDSA P-521 authorized key" do
+    key = File.read!("test/fixtures/id_ecdsa_p521.pub")
+    opts = Options.new(authorized_keys: [key])
+
+    assert [{{:ECPoint, <<4, _::binary-size(132)>>}, {:namedCurve, {1, 3, 132, 0, 35}}}] =
+             opts.decoded_authorized_keys
+  end
+
   test "unsupported OpenSSH ML-DSA keys do not prevent decoding supported keys" do
     hybrid_key = File.read!("test/fixtures/id_mldsa44_ed25519.pub")
     opts = Options.new(authorized_keys: [hybrid_key <> @rsa_public_key])
