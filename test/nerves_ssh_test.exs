@@ -167,14 +167,14 @@ defmodule NervesSSHTest do
     start_nerves_ssh!({NervesSSH, config})
 
     assert {:ok, "2", 0} == ssh_run("1 + 1", @key_login)
-    assert File.regular?(Path.join(system_dir, "ssh_host_ed25519_key"))
+    assert File.regular?(Path.join(system_dir, "ssh_host_ecdsa_key"))
   end
 
   @tag :has_good_sshd_exec
   @tag :tmp_dir
   test "startup works when the generated host key cannot be saved", %{tmp_dir: system_dir} do
     # Block writes at the key path even if the tests run as root.
-    key_path = Path.join(system_dir, "ssh_host_ed25519_key")
+    key_path = Path.join(system_dir, "ssh_host_ecdsa_key")
     File.mkdir!(key_path)
     config = %{nerves_ssh_config() | system_dir: system_dir, user_dir: system_dir}
     start_nerves_ssh!({NervesSSH, config})

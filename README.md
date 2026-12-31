@@ -142,7 +142,7 @@ NervesSSH supports the following configuration items:
 SSH identifies itself to clients using a host key. Clients can record the key
 and use it to detect man-in-the-middle attacks and other shenanigans on future
 connections. Host keys are stored in the `:system_dir` (see configuration) and
-named `ssh_host_rsa_key`, `ssh_host_ed25519_key`, etc.
+named `ssh_host_ecdsa_key`, `ssh_host_rsa_key`, `ssh_host_ed25519_key`, etc.
 
 NervesSSH will create a host key the first time it starts if one does not exist.
 The key will be stored in `:system_dir`. Be aware that the host key is not
@@ -156,9 +156,9 @@ corrupt. The goal is that broken host keys to not result in a situation where
 it's impossible to log into a device. Your SSH client complaining about the host
 key changing will be the hint that something is wrong.
 
-NervesSSH currently supports
-[Ed25519](https://en.wikipedia.org/wiki/EdDSA#Ed25519) and
-[RSA](https://en.wikipedia.org/wiki/RSA_(cryptosystem)) host keys.
+NervesSSH reuses existing usable host keys. When it needs to generate one, it
+tries ECDSA P-521, ECDSA P-384, 2048-bit RSA, ECDSA P-256, and Ed25519, in that
+order, skipping algorithms that are unavailable or disabled.
 
 If you rewrite your MicroSD cards often and don't want to get SSH client errors,
 add the following to your `~/.ssh/config`:

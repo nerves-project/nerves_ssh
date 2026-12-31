@@ -507,14 +507,10 @@ defmodule NervesSSH.Options do
   defp maybe_create_host_key(keys, _, _) when map_size(keys) > 0, do: keys
 
   defp maybe_create_host_key(_, available_algs, daemon_opts) do
-    {hkey_filename, alg} = preferred_host_key_algorithm(available_algs)
-    key = generate_host_key(alg)
-
-    # Just attempt to write. If it fails for some reason, we will
-    # go through this host key create flow to try again.
-    attempt_host_key_write(daemon_opts, hkey_filename, key)
-
-    if is_list(alg), do: for(a <- alg, into: %{}, do: {a, key}), else: %{alg => key}
+    {filename, params, algs} = preferred_host_spec(available_algs)
+    key = :public_key.generate_key(params)
+    attempt_host_key_write(daemon_opts, filename, key)
+    for a <- algs, into: %{}, do: {a, key}
   end
 
   defp maybe_set_host_keys(host_keys, daemon_options) do
@@ -530,20 +526,29 @@ defmodule NervesSSH.Options do
     end
   end
 
-  defp preferred_host_key_algorithm(algs) do
-    if Enum.member?(algs, :"ssh-ed25519") do
-      {"ssh_host_ed25519_key", :"ssh-ed25519"}
-    else
-      {"ssh_host_rsa_key", [:"rsa-sha2-512", :"rsa-sha2-256", :"ssh-rsa"]}
+  defp preferred_host_spec(algs) do
+    rsa_algs = Enum.filter([:"rsa-sha2-512", :"rsa-sha2-256", :"ssh-rsa"], &(&1 in algs))
+
+    # Per NSA/NIST guidance, avoid using ED25519 and P256
+    cond do
+      :"ecdsa-sha2-nistp521" in algs ->
+        {"ssh_host_ecdsa_key", {:namedCurve, :secp521r1}, [:"ecdsa-sha2-nistp521"]}
+
+      :"ecdsa-sha2-nistp384" in algs ->
+        {"ssh_host_ecdsa_key", {:namedCurve, :secp384r1}, [:"ecdsa-sha2-nistp384"]}
+
+      rsa_algs != [] ->
+        {"ssh_host_rsa_key", {:rsa, 2048, 65537}, rsa_algs}
+
+      :"ecdsa-sha2-nistp256" in algs ->
+        {"ssh_host_ecdsa_key", {:namedCurve, :secp256r1}, [:"ecdsa-sha2-nistp256"]}
+
+      :"ssh-ed25519" in algs ->
+        {"ssh_host_ed25519_key", {:namedCurve, :ed25519}, [:"ssh-ed25519"]}
+
+      true ->
+        raise "No usable SSH host key found and none can be generated for the enabled algorithms: #{inspect(algs)}"
     end
-  end
-
-  defp generate_host_key(:"ssh-ed25519") do
-    :public_key.generate_key({:namedCurve, :ed25519})
-  end
-
-  defp generate_host_key(_alg) do
-    :public_key.generate_key({:rsa, 2048, 65537})
   end
 
   defp attempt_host_key_write(daemon_opts, hkey_filename, key) do
@@ -564,10 +569,16 @@ defmodule NervesSSH.Options do
     end
   end
 
-  defp encode_host_key(ec_private_key(publicKey: pub, privateKey: priv)) do
-    # In future versions of Erlang, this might be supported.
-    # But for now, manually create the expected format
-    # See https://github.com/erlang/otp/pull/5520
+  defp encode_host_key(
+         ec_private_key(
+           parameters: {:namedCurve, {1, 3, 101, 112}},
+           publicKey: pub,
+           privateKey: priv
+         )
+       ) do
+    # OTP 24.3 (SSH 4.13.2) fixed OpenSSH encoding for the old :ed_pri tuple
+    # (https://github.com/erlang/otp/pull/5520). Since OTP 25, the replacement
+    # ECPrivateKey encoder omits the public-key suffix required by OpenSSH.
 
     alg_str = "ssh-ed25519"
     alg_l = byte_size(alg_str)
@@ -600,8 +611,8 @@ defmodule NervesSSH.Options do
     """
   end
 
-  defp encode_host_key(rsa_key) do
-    :public_key.pem_entry_encode(:RSAPrivateKey, rsa_key)
+  defp encode_host_key(key) do
+    :public_key.pem_entry_encode(elem(key, 0), key)
     |> List.wrap()
     |> :public_key.pem_encode()
   end

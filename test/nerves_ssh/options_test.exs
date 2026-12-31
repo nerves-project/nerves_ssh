@@ -328,71 +328,131 @@ defmodule NervesSSH.OptionsTest do
 
     setup %{tmp_dir: tmp_dir}, do: [sys_dir: String.to_charlist(tmp_dir)]
 
-    test "can generate an Ed25519 host key when missing", %{sys_dir: sys_dir} do
-      refute File.exists?(Path.join(sys_dir, "ssh_host_ed25519_key"))
-
+    test "generates and persists a P-521 host key by default", %{sys_dir: sys_dir} do
       daemon_opts = Options.daemon_options(Options.new(system_dir: sys_dir))
       {NervesSSH.Keys, key_cb_private} = daemon_opts[:key_cb]
 
-      assert key_cb_private[:host_keys][:"ssh-ed25519"]
+      assert %{:"ecdsa-sha2-nistp521" => key} = key_cb_private[:host_keys]
 
-      key_path = Path.join(sys_dir, "ssh_host_ed25519_key")
-      assert File.exists?(key_path)
+      key_path = Path.join(sys_dir, "ssh_host_ecdsa_key")
       assert (File.stat!(key_path).mode &&& 0o777) == 0o600
-      assert {:ok, _key} = :ssh_file.host_key(:"ssh-ed25519", daemon_opts)
+      assert {:ok, ^key} = :ssh_file.host_key(:"ecdsa-sha2-nistp521", daemon_opts)
     end
 
-    test "can generate an Ed25519 host key when file is bad", %{sys_dir: sys_dir} do
-      # assert {:ok, _key} = NervesSSH.Keys.host_key(unquote(alg), system_dir: sys_dir)
-      file = Path.join(sys_dir, "ssh_host_ed25519_key")
-      File.write!(file, "this is a bad key")
+    test "replaces a corrupt ECDSA key with P-384 when P-521 is disabled", %{sys_dir: sys_dir} do
+      File.write!(Path.join(sys_dir, "ssh_host_ecdsa_key"), "this is a bad key")
+
+      daemon_opts =
+        Options.new(
+          system_dir: sys_dir,
+          daemon_option_overrides: [
+            modify_algorithms: [rm: [public_key: [:"ecdsa-sha2-nistp521"]]]
+          ]
+        )
+        |> Options.daemon_options()
+
+      {NervesSSH.Keys, key_cb_private} = daemon_opts[:key_cb]
+
+      assert %{:"ecdsa-sha2-nistp384" => key} = key_cb_private[:host_keys]
+      assert {:ok, ^key} = :ssh_file.host_key(:"ecdsa-sha2-nistp384", daemon_opts)
+    end
+
+    test "reuses an existing Ed25519 host key rather than generating P-521", %{sys_dir: sys_dir} do
+      File.cp!(
+        "test/fixtures/system_dir/ssh_host_ed25519_key",
+        Path.join(sys_dir, "ssh_host_ed25519_key")
+      )
 
       daemon_opts = Options.daemon_options(Options.new(system_dir: sys_dir))
       {NervesSSH.Keys, key_cb_private} = daemon_opts[:key_cb]
 
-      assert key_cb_private[:host_keys][:"ssh-ed25519"]
-
-      assert File.exists?(Path.join(sys_dir, "ssh_host_ed25519_key"))
+      assert {:ok, key} = :ssh_file.host_key(:"ssh-ed25519", daemon_opts)
+      assert key_cb_private[:host_keys] == %{:"ssh-ed25519" => key}
+      refute File.exists?(Path.join(sys_dir, "ssh_host_ecdsa_key"))
     end
 
-    test "Falls back to RSA when no host keys and Ed25519 is not supported", %{sys_dir: sys_dir} do
-      refute File.exists?(Path.join(sys_dir, "ssh_host_rsa_key"))
-
+    test "falls back to a 2048-bit RSA host key when P-521 and P-384 are disabled", %{
+      sys_dir: sys_dir
+    } do
       daemon_opts =
         Options.new(
           system_dir: sys_dir,
-          daemon_option_overrides: [modify_algorithms: [rm: [public_key: [:"ssh-ed25519"]]]]
+          daemon_option_overrides: [
+            modify_algorithms: [
+              rm: [public_key: [:"ecdsa-sha2-nistp521", :"ecdsa-sha2-nistp384"]]
+            ]
+          ]
         )
         |> Options.daemon_options()
 
       {NervesSSH.Keys, key_cb_private} = daemon_opts[:key_cb]
 
-      assert key_cb_private[:host_keys][:"rsa-sha2-512"]
-      assert key_cb_private[:host_keys][:"rsa-sha2-256"]
-      assert key_cb_private[:host_keys][:"ssh-rsa"]
-
-      assert File.exists?(Path.join(sys_dir, "ssh_host_rsa_key"))
+      assert %{:"rsa-sha2-512" => key, :"rsa-sha2-256" => key} = key_cb_private[:host_keys]
+      assert <<1::1, _::2047>> = :binary.encode_unsigned(elem(key, 2))
+      assert {:ok, ^key} = :ssh_file.host_key(:"rsa-sha2-512", daemon_opts)
     end
 
-    test "can generate an RSA host key when no host keys, Ed25519 is not supported, and RSA file is bad",
-         %{sys_dir: sys_dir} do
-      file = Path.join(sys_dir, "ssh_host_rsa_key")
-      File.write!(file, "this is a bad key")
+    test "replaces a corrupt RSA host key when only rsa-sha2-256 is enabled", %{sys_dir: sys_dir} do
+      File.write!(Path.join(sys_dir, "ssh_host_rsa_key"), "this is a bad key")
 
       daemon_opts =
         Options.new(
           system_dir: sys_dir,
-          daemon_option_overrides: [modify_algorithms: [rm: [public_key: [:"ssh-ed25519"]]]]
+          daemon_option_overrides: [preferred_algorithms: [public_key: [:"rsa-sha2-256"]]]
         )
         |> Options.daemon_options()
 
       {NervesSSH.Keys, key_cb_private} = daemon_opts[:key_cb]
 
-      assert key_cb_private[:host_keys][:"rsa-sha2-512"]
-      assert key_cb_private[:host_keys][:"rsa-sha2-256"]
-      assert key_cb_private[:host_keys][:"ssh-rsa"]
+      assert {:ok, key} = :ssh_file.host_key(:"rsa-sha2-256", daemon_opts)
+      assert key_cb_private[:host_keys] == %{:"rsa-sha2-256" => key}
+    end
 
-      assert File.exists?(Path.join(sys_dir, "ssh_host_rsa_key"))
+    test "prefers P-256 to Ed25519 when only those two algorithms are enabled", %{
+      sys_dir: sys_dir
+    } do
+      daemon_opts =
+        Options.new(
+          system_dir: sys_dir,
+          daemon_option_overrides: [
+            preferred_algorithms: [public_key: [:"ssh-ed25519", :"ecdsa-sha2-nistp256"]]
+          ]
+        )
+        |> Options.daemon_options()
+
+      {NervesSSH.Keys, key_cb_private} = daemon_opts[:key_cb]
+
+      assert {:ok, key} = :ssh_file.host_key(:"ecdsa-sha2-nistp256", daemon_opts)
+      assert key_cb_private[:host_keys] == %{:"ecdsa-sha2-nistp256" => key}
+    end
+
+    test "can still generate an Ed25519 host key when it is the only enabled algorithm", %{
+      sys_dir: sys_dir
+    } do
+      daemon_opts =
+        Options.new(
+          system_dir: sys_dir,
+          daemon_option_overrides: [preferred_algorithms: [public_key: [:"ssh-ed25519"]]]
+        )
+        |> Options.daemon_options()
+
+      {NervesSSH.Keys, key_cb_private} = daemon_opts[:key_cb]
+
+      assert %{:"ssh-ed25519" => key} = key_cb_private[:host_keys]
+      assert {:ok, reloaded_key} = :ssh_file.host_key(:"ssh-ed25519", daemon_opts)
+      assert elem(reloaded_key, 4) == elem(key, 4)
+    end
+
+    test "raises when no host key can be loaded or generated", %{sys_dir: sys_dir} do
+      opts =
+        Options.new(
+          system_dir: sys_dir,
+          daemon_option_overrides: [preferred_algorithms: [public_key: [:"ssh-ed448"]]]
+        )
+
+      assert_raise RuntimeError, ~r/No usable SSH host key found/, fn ->
+        Options.daemon_options(opts)
+      end
     end
   end
 
