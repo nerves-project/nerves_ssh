@@ -426,20 +426,40 @@ defmodule NervesSSH.OptionsTest do
       assert key_cb_private[:host_keys] == %{:"ecdsa-sha2-nistp256" => key}
     end
 
-    test "can still generate an Ed25519 host key when it is the only enabled algorithm", %{
+    test "prefers Ed448 to Ed25519 when only those two algorithms are enabled", %{
       sys_dir: sys_dir
     } do
       daemon_opts =
         Options.new(
           system_dir: sys_dir,
-          daemon_option_overrides: [preferred_algorithms: [public_key: [:"ssh-ed25519"]]]
+          daemon_option_overrides: [
+            preferred_algorithms: [public_key: [:"ssh-ed25519", :"ssh-ed448"]]
+          ]
         )
         |> Options.daemon_options()
 
       {NervesSSH.Keys, key_cb_private} = daemon_opts[:key_cb]
 
-      assert %{:"ssh-ed25519" => key} = key_cb_private[:host_keys]
-      assert {:ok, reloaded_key} = :ssh_file.host_key(:"ssh-ed25519", daemon_opts)
+      assert %{:"ssh-ed448" => key} = key_cb_private[:host_keys]
+      assert {:ok, reloaded_key} = :ssh_file.host_key(:"ssh-ed448", daemon_opts)
+      assert elem(reloaded_key, 4) == elem(key, 4)
+    end
+
+    test "generates and persists an Ed448 host key when only Ed448 is enabled", %{
+      sys_dir: sys_dir
+    } do
+      daemon_opts =
+        Options.new(
+          system_dir: sys_dir,
+          daemon_option_overrides: [preferred_algorithms: [public_key: [:"ssh-ed448"]]]
+        )
+        |> Options.daemon_options()
+
+      {NervesSSH.Keys, key_cb_private} = daemon_opts[:key_cb]
+
+      assert %{:"ssh-ed448" => key} = key_cb_private[:host_keys]
+      assert {:ok, reloaded_key} = :ssh_file.host_key(:"ssh-ed448", daemon_opts)
+      assert elem(reloaded_key, 2) == elem(key, 2)
       assert elem(reloaded_key, 4) == elem(key, 4)
     end
 
@@ -447,7 +467,7 @@ defmodule NervesSSH.OptionsTest do
       opts =
         Options.new(
           system_dir: sys_dir,
-          daemon_option_overrides: [preferred_algorithms: [public_key: [:"ssh-ed448"]]]
+          daemon_option_overrides: [preferred_algorithms: [public_key: [:"ssh-dss"]]]
         )
 
       assert_raise RuntimeError, ~r/No usable SSH host key found/, fn ->

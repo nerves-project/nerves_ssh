@@ -157,8 +157,8 @@ it's impossible to log into a device. Your SSH client complaining about the host
 key changing will be the hint that something is wrong.
 
 NervesSSH reuses existing usable host keys. When it needs to generate one, it
-tries ECDSA P-521, ECDSA P-384, 2048-bit RSA, ECDSA P-256, and Ed25519, in that
-order, skipping algorithms that are unavailable or disabled.
+tries ECDSA P-521, ECDSA P-384, 2048-bit RSA, Ed448, ECDSA P-256, and Ed25519,
+in that order, skipping algorithms that are unavailable or disabled.
 
 If you rewrite your MicroSD cards often and don't want to get SSH client errors,
 add the following to your `~/.ssh/config`:

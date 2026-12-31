@@ -540,6 +540,9 @@ defmodule NervesSSH.Options do
       rsa_algs != [] ->
         {"ssh_host_rsa_key", {:rsa, 2048, 65537}, rsa_algs}
 
+      :"ssh-ed448" in algs ->
+        {"ssh_host_ed448_key", {:namedCurve, :ed448}, [:"ssh-ed448"]}
+
       :"ecdsa-sha2-nistp256" in algs ->
         {"ssh_host_ecdsa_key", {:namedCurve, :secp256r1}, [:"ecdsa-sha2-nistp256"]}
 
@@ -571,18 +574,20 @@ defmodule NervesSSH.Options do
 
   defp encode_host_key(
          ec_private_key(
-           parameters: {:namedCurve, {1, 3, 101, 112}},
+           parameters: {:namedCurve, oid},
            publicKey: pub,
            privateKey: priv
          )
-       ) do
+       )
+       when oid in [{1, 3, 101, 112}, {1, 3, 101, 113}] do
     # OTP 24.3 (SSH 4.13.2) fixed OpenSSH encoding for the old :ed_pri tuple
     # (https://github.com/erlang/otp/pull/5520). Since OTP 25, the replacement
     # ECPrivateKey encoder omits the public-key suffix required by OpenSSH.
 
-    alg_str = "ssh-ed25519"
+    alg_str = if oid == {1, 3, 101, 112}, do: "ssh-ed25519", else: "ssh-ed448"
     alg_l = byte_size(alg_str)
     pub_l = byte_size(pub)
+    secret_l = byte_size(priv) + pub_l
     pubbuff = <<alg_l::32, alg_str::binary, pub_l::32, pub::binary>>
     pubbuff_l = byte_size(pubbuff)
     comment = "nerves_ssh-generated"
@@ -590,7 +595,7 @@ defmodule NervesSSH.Options do
     check = :crypto.strong_rand_bytes(4)
 
     encrypted =
-      <<check::binary, check::binary, pubbuff::binary, 64::32, priv::binary, pub::binary,
+      <<check::binary, check::binary, pubbuff::binary, secret_l::32, priv::binary, pub::binary,
         comment_l::32, comment::binary>>
 
     pad = for i <- 1..(8 - rem(byte_size(encrypted), 8)), into: <<>>, do: <<i>>
