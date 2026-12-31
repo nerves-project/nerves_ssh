@@ -5,6 +5,17 @@
 
 # Changelog
 
+## v2.1.0
+
+This release prefers creating ECDSA P-521, ECDSA P-384, and RSA host keys over
+Ed25519 (previous preference) and P-256 keys. Host keys are only created if
+missing so upgrades won't see a change.
+
+### Updates
+
+* Support ECDSA P-521, ECDSA P-384, and Ed448 host keys. Previously these were
+  ignored.
+
 ## v2.0.0
 
 This release has a number of security-related changes to improve the default
